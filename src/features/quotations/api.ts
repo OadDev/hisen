@@ -4,6 +4,10 @@ import type { StaffRef } from '@/features/crm/api'
 
 export type QuotationStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'won' | 'lost'
 export type QuotationPriority = 'low' | 'medium' | 'high'
+export type DiscountApprovalStatus = 'none' | 'pending' | 'approved' | 'rejected'
+
+/** Discounts above this percentage require sales_manager/super_admin approval. Mirrors Quotation::DISCOUNT_APPROVAL_THRESHOLD on the backend. */
+export const DISCOUNT_APPROVAL_THRESHOLD = 10
 
 export interface QuotationCustomerRef {
   id: string
@@ -38,6 +42,9 @@ export interface Quotation {
   validUntil: string | null
   discountPct: number
   taxPct: number
+  discountApprovalStatus: DiscountApprovalStatus
+  discountApprover: StaffRef | null
+  discountApprovedAt: string | null
   lineItems: QuotationLineItem[]
   versions: QuotationVersion[]
   total: number
@@ -112,6 +119,28 @@ export function useConvertQuotationToSalesOrder() {
 export function useEmailQuotation() {
   return useMutation({
     mutationFn: ({ id, to }: { id: string; to?: string }) => api.post<{ message: string }>(`/quotations/${id}/email`, to ? { to } : undefined),
+  })
+}
+
+export function useApproveDiscount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.post<Quotation>(`/quotations/${id}/approve-discount`),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: ['quotations'] })
+      queryClient.invalidateQueries({ queryKey: ['quotations', id] })
+    },
+  })
+}
+
+export function useRejectDiscount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.post<Quotation>(`/quotations/${id}/reject-discount`),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: ['quotations'] })
+      queryClient.invalidateQueries({ queryKey: ['quotations', id] })
+    },
   })
 }
 

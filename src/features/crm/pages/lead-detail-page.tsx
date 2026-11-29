@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Phone, Mail, MessageCircle, Calendar, FileText, Building2, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, Phone, Mail, MessageCircle, Calendar, FileText, Building2, AlertTriangle, PhoneIncoming, PhoneOutgoing, Video, Ban, CheckCheck } from 'lucide-react'
 import { PageHeader } from '@/components/shared/page-header'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,20 +12,31 @@ import { CommentsPanel } from '@/components/shared/comments-panel'
 import { AttachmentsPanel } from '@/components/shared/attachments-panel'
 import { EmptyState } from '@/components/shared/empty-state'
 import { PageSkeleton } from '@/components/shared/page-skeleton'
-import { useAddLeadActivity, useLead } from '@/features/crm/api'
+import { CALL_OUTCOMES, useAddLeadActivity, useLead, useUpdateMeetingStatus } from '@/features/crm/api'
 import { ResponseSlaBadge } from '@/features/crm/components/response-sla-badge'
+import { LogCallDialog } from '@/features/crm/components/log-call-dialog'
+import { ScheduleMeetingDialog } from '@/features/crm/components/schedule-meeting-dialog'
 import { SendWhatsAppDialog } from '@/features/whatsapp/components/send-whatsapp-dialog'
 import { formatCurrency, formatDate, formatDateTime, initials } from '@/lib/utils'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { toast } from 'sonner'
+import { ApiError } from '@/lib/api-client'
 
 const ACTIVITY_ICONS = { call: Phone, meeting: Calendar, email: Mail, whatsapp: MessageCircle, note: FileText, 'stage-change': Building2 }
+
+function outcomeLabel(outcome: string) {
+  return CALL_OUTCOMES.find((o) => o.value === outcome)?.label ?? outcome
+}
 
 export function LeadDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { data: lead, isLoading, isError, error } = useLead(id)
   const addActivity = useAddLeadActivity(id)
+  const updateMeetingStatus = useUpdateMeetingStatus(id)
   const [whatsAppOpen, setWhatsAppOpen] = useState(false)
+  const [logCallOpen, setLogCallOpen] = useState(false)
+  const [scheduleMeetingOpen, setScheduleMeetingOpen] = useState(false)
 
   if (isLoading) {
     return <PageSkeleton />
@@ -42,6 +53,14 @@ export function LeadDetailPage() {
   }
 
   const ownerName = lead.owner?.name ?? 'Unassigned'
+
+  async function handleMeetingStatus(meetingId: number, status: 'completed' | 'cancelled') {
+    try {
+      await updateMeetingStatus.mutateAsync({ meetingId, status })
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to update meeting')
+    }
+  }
 
   const events: TimelineEvent[] = (lead.activities ?? [])
     .slice()
@@ -118,6 +137,8 @@ export function LeadDetailPage() {
           <Tabs defaultValue="timeline">
             <TabsList>
               <TabsTrigger value="timeline">Timeline</TabsTrigger>
+              <TabsTrigger value="calls">Calls</TabsTrigger>
+              <TabsTrigger value="meetings">Meetings</TabsTrigger>
               <TabsTrigger value="comments">Comments</TabsTrigger>
               <TabsTrigger value="attachments">Attachments</TabsTrigger>
               <TabsTrigger value="quotations">Quotation History</TabsTrigger>
@@ -126,6 +147,82 @@ export function LeadDetailPage() {
               <Card>
                 <CardContent className="pt-6">
                   <Timeline events={events} />
+                </CardContent>
+              </Card>
+            </TabsContent>
+            <TabsContent value="calls" className="mt-4">
+              <Card>
+                <CardContent className="flex flex-col gap-3 pt-6">
+                  <Button size="sm" className="self-end" onClick={() => setLogCallOpen(true)}>
+                    <Phone /> Log a Call
+                  </Button>
+                  {(!lead.callLogs || lead.callLogs.length === 0) && (
+                    <EmptyState icon={Phone} title="No calls logged yet" description="Log a call after speaking with this lead to keep a structured history." />
+                  )}
+                  {[...(lead.callLogs ?? [])].sort((a, b) => +new Date(b.occurredAt) - +new Date(a.occurredAt)).map((c) => (
+                    <div key={c.id} className="flex items-start gap-3 rounded-lg border p-3">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                        {c.callType === 'incoming' ? <PhoneIncoming className="size-4" /> : <PhoneOutgoing className="size-4" />}
+                      </span>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium capitalize">{c.callType} call{c.durationMinutes != null ? ` · ${c.durationMinutes} min` : ''}</p>
+                          <span className="text-xs text-muted-foreground">{formatDateTime(c.occurredAt)}</span>
+                        </div>
+                        {c.notes && <p className="mt-1 text-sm text-muted-foreground">{c.notes}</p>}
+                        <div className="mt-2 flex items-center gap-2">
+                          <Badge variant="outline">{outcomeLabel(c.outcome)}</Badge>
+                          {c.nextFollowUp && <span className="text-xs text-muted-foreground">Follow-up: {formatDateTime(c.nextFollowUp)}</span>}
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">by {c.creator?.name ?? 'System'}</p>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </TabsContent>
+            <TabsContent value="meetings" className="mt-4">
+              <Card>
+                <CardContent className="flex flex-col gap-3 pt-6">
+                  <Button size="sm" className="self-end" onClick={() => setScheduleMeetingOpen(true)}>
+                    <Calendar /> Schedule Meeting
+                  </Button>
+                  {(!lead.meetings || lead.meetings.length === 0) && (
+                    <EmptyState icon={Calendar} title="No meetings scheduled" description="Schedule a meeting with this lead and share the link." />
+                  )}
+                  {[...(lead.meetings ?? [])].sort((a, b) => +new Date(b.scheduledAt) - +new Date(a.scheduledAt)).map((m) => (
+                    <div key={m.id} className="flex items-start gap-3 rounded-lg border p-3">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                        <Video className="size-4" />
+                      </span>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium">{m.title}</p>
+                          <span className="text-xs text-muted-foreground">{formatDateTime(m.scheduledAt)}</span>
+                        </div>
+                        {m.notes && <p className="mt-1 text-sm text-muted-foreground">{m.notes}</p>}
+                        {m.meetingLink && (
+                          <a href={m.meetingLink} target="_blank" rel="noopener" className="mt-1 block text-sm text-primary hover:underline">
+                            {m.meetingLink}
+                          </a>
+                        )}
+                        <div className="mt-2 flex items-center gap-2">
+                          <StatusBadge status={m.status} />
+                          <p className="text-xs text-muted-foreground">by {m.creator?.name ?? 'System'}</p>
+                          {m.status === 'scheduled' && (
+                            <div className="ml-auto flex gap-1">
+                              <Button size="sm" variant="outline" onClick={() => handleMeetingStatus(m.id, 'completed')}>
+                                <CheckCheck /> Mark Completed
+                              </Button>
+                              <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => handleMeetingStatus(m.id, 'cancelled')}>
+                                <Ban /> Cancel
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -183,7 +280,7 @@ export function LeadDetailPage() {
                 </a>
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" onClick={() => setLogCallOpen(true)}>
                   <Phone /> Call
                 </Button>
                 <Button variant="outline" size="sm">
@@ -209,8 +306,8 @@ export function LeadDetailPage() {
               ) : (
                 <p className="text-sm text-muted-foreground">No reminders scheduled.</p>
               )}
-              <Button variant="outline" size="sm" className="mt-1">
-                <Calendar /> Schedule reminder
+              <Button variant="outline" size="sm" className="mt-1" onClick={() => setScheduleMeetingOpen(true)}>
+                <Calendar /> Schedule Meeting
               </Button>
             </CardContent>
           </Card>
@@ -227,6 +324,8 @@ export function LeadDetailPage() {
         phone={lead.phone}
         onLogActivity={(message) => addActivity.mutateAsync({ type: 'whatsapp', title: 'WhatsApp message sent', description: message })}
       />
+      <LogCallDialog open={logCallOpen} onOpenChange={setLogCallOpen} leadId={id} />
+      <ScheduleMeetingDialog open={scheduleMeetingOpen} onOpenChange={setScheduleMeetingOpen} leadId={id} />
     </div>
   )
 }

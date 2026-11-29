@@ -33,4 +33,14 @@ class Lead extends Model
     {
         return $this->hasMany(LeadActivity::class);
     }
+
+    public function callLogs(): HasMany
+    {
+        return $this->hasMany(CallLog::class);
+    }
+
+    public function meetings(): HasMany
+    {
+        return $this->hasMany(Meeting::class);
+    }
 }

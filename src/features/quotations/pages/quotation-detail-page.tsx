@@ -11,12 +11,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/shared/empty-state'
 import { PageSkeleton } from '@/components/shared/page-skeleton'
-import { useQuotation, useConvertQuotationToSalesOrder, useUpdateQuotation, useEmailQuotation, openQuotationPdf, type QuotationPriority } from '@/features/quotations/api'
+import {
+  useQuotation,
+  useConvertQuotationToSalesOrder,
+  useUpdateQuotation,
+  useEmailQuotation,
+  useApproveDiscount,
+  useRejectDiscount,
+  openQuotationPdf,
+  DISCOUNT_APPROVAL_THRESHOLD,
+  type QuotationPriority,
+} from '@/features/quotations/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api-client'
+import { useAuthStore } from '@/stores/auth-store'
 
 export function QuotationDetailPage() {
   const { id } = useParams()
@@ -25,6 +37,10 @@ export function QuotationDetailPage() {
   const convert = useConvertQuotationToSalesOrder()
   const updateQuotation = useUpdateQuotation()
   const emailQuotation = useEmailQuotation()
+  const approveDiscount = useApproveDiscount()
+  const rejectDiscount = useRejectDiscount()
+  const role = useAuthStore((s) => s.user?.role)
+  const canApproveDiscount = role === 'sales_manager' || role === 'super_admin'
   const [pdfLoading, setPdfLoading] = useState(false)
 
   if (isLoading) {
@@ -75,6 +91,40 @@ export function QuotationDetailPage() {
       await updateQuotation.mutateAsync({ id, watermark })
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to update watermark setting')
+    }
+  }
+
+  async function handleDiscountChange(discount_pct: number) {
+    if (!id || !quotation || Number.isNaN(discount_pct) || discount_pct === quotation.discountPct) return
+    try {
+      await updateQuotation.mutateAsync({ id, discount_pct })
+      toast.success(
+        discount_pct > DISCOUNT_APPROVAL_THRESHOLD
+          ? 'Discount updated — this now needs sales manager approval before the quotation can be converted.'
+          : 'Discount updated',
+      )
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to update discount')
+    }
+  }
+
+  async function handleApproveDiscount() {
+    if (!id) return
+    try {
+      await approveDiscount.mutateAsync(id)
+      toast.success('Discount approved')
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to approve discount')
+    }
+  }
+
+  async function handleRejectDiscount() {
+    if (!id) return
+    try {
+      await rejectDiscount.mutateAsync(id)
+      toast.success('Discount rejected')
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to reject discount')
     }
   }
 
@@ -197,24 +247,82 @@ export function QuotationDetailPage() {
             <TabsContent value="approval" className="mt-4">
               <Card>
                 <CardContent className="flex flex-col gap-4 pt-6">
-                  <div className="flex items-center justify-between rounded-lg border p-3">
-                    <div className="flex items-center gap-3">
-                      <CheckCircle2 className="size-5 text-success" />
-                      <div>
-                        <p className="text-sm font-medium">Discount within approved matrix</p>
-                        <p className="text-xs text-muted-foreground">Sales Manager approval not required for discounts under 10%.</p>
+                  {quotation.discountApprovalStatus === 'none' && (
+                    <div className="flex items-center justify-between rounded-lg border p-3">
+                      <div className="flex items-center gap-3">
+                        <CheckCircle2 className="size-5 text-success" />
+                        <div>
+                          <p className="text-sm font-medium">Discount within approved matrix</p>
+                          <p className="text-xs text-muted-foreground">Sales Manager approval is not required for discounts of {DISCOUNT_APPROVAL_THRESHOLD}% or less.</p>
+                        </div>
                       </div>
+                      <Badge variant="success">Auto-approved</Badge>
                     </div>
-                    <Badge variant="success">Auto-approved</Badge>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" className="text-destructive hover:text-destructive">
-                      <XCircle /> Reject
-                    </Button>
-                    <Button size="sm">
-                      <CheckCircle2 /> Approve
-                    </Button>
-                  </div>
+                  )}
+
+                  {quotation.discountApprovalStatus === 'pending' && (
+                    <>
+                      <div className="flex items-center justify-between rounded-lg border p-3">
+                        <div className="flex items-center gap-3">
+                          <AlertTriangle className="size-5 text-warning" />
+                          <div>
+                            <p className="text-sm font-medium">Discount of {quotation.discountPct}% exceeds the {DISCOUNT_APPROVAL_THRESHOLD}% matrix</p>
+                            <p className="text-xs text-muted-foreground">A sales manager must approve this before it can be converted to a sales order.</p>
+                          </div>
+                        </div>
+                        <Badge variant="warning">Pending approval</Badge>
+                      </div>
+                      {canApproveDiscount ? (
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={handleRejectDiscount} disabled={rejectDiscount.isPending}>
+                            <XCircle /> Reject
+                          </Button>
+                          <Button size="sm" onClick={handleApproveDiscount} disabled={approveDiscount.isPending}>
+                            <CheckCircle2 /> Approve
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">Only a sales manager can approve or reject this discount.</p>
+                      )}
+                    </>
+                  )}
+
+                  {quotation.discountApprovalStatus === 'approved' && (
+                    <div className="flex items-center justify-between rounded-lg border p-3">
+                      <div className="flex items-center gap-3">
+                        <CheckCircle2 className="size-5 text-success" />
+                        <div>
+                          <p className="text-sm font-medium">Discount approved</p>
+                          <p className="text-xs text-muted-foreground">
+                            By {quotation.discountApprover?.name ?? 'a sales manager'}{quotation.discountApprovedAt ? ` on ${formatDateTime(quotation.discountApprovedAt)}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge variant="success">Approved</Badge>
+                    </div>
+                  )}
+
+                  {quotation.discountApprovalStatus === 'rejected' && (
+                    <>
+                      <div className="flex items-center justify-between rounded-lg border p-3">
+                        <div className="flex items-center gap-3">
+                          <XCircle className="size-5 text-destructive" />
+                          <div>
+                            <p className="text-sm font-medium">Discount rejected</p>
+                            <p className="text-xs text-muted-foreground">
+                              By {quotation.discountApprover?.name ?? 'a sales manager'}{quotation.discountApprovedAt ? ` on ${formatDateTime(quotation.discountApprovedAt)}` : ''}. Lower the discount or ask for reconsideration.
+                            </p>
+                          </div>
+                        </div>
+                        <Badge variant="destructive">Rejected</Badge>
+                      </div>
+                      {canApproveDiscount && (
+                        <Button size="sm" onClick={handleApproveDiscount} disabled={approveDiscount.isPending}>
+                          <CheckCircle2 /> Approve anyway
+                        </Button>
+                      )}
+                    </>
+                  )}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -245,6 +353,19 @@ export function QuotationDetailPage() {
               <div className="flex items-center justify-between">
                 <Label htmlFor="watermark-toggle" className="text-muted-foreground font-normal">Watermark on PDF</Label>
                 <Switch id="watermark-toggle" checked={quotation.watermark} onCheckedChange={handleWatermarkToggle} />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="discount-pct" className="text-muted-foreground font-normal">Discount %</Label>
+                <Input
+                  id="discount-pct"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  defaultValue={quotation.discountPct}
+                  className="w-20 text-right"
+                  onBlur={(e) => handleDiscountChange(e.target.valueAsNumber)}
+                />
               </div>
             </CardContent>
           </Card>

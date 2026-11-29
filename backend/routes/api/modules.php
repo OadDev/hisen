@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AmcContractController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\BomComponentController;
+use App\Http\Controllers\Api\CallLogController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\CustomerMachineRequirementController;
 use App\Http\Controllers\Api\ExpenseController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Api\GoodsReceiptController;
 use App\Http\Controllers\Api\InstallationController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\LeadController;
+use App\Http\Controllers\Api\MeetingController;
 use App\Http\Controllers\Api\MrpRequirementController;
 use App\Http\Controllers\Api\NcrController;
 use App\Http\Controllers\Api\PayableController;
@@ -37,6 +39,9 @@ Route::post('/leads', [LeadController::class, 'store']);
 Route::get('/leads/{code}', [LeadController::class, 'show']);
 Route::patch('/leads/{code}', [LeadController::class, 'update']);
 Route::post('/leads/{code}/activities', [LeadController::class, 'addActivity']);
+Route::post('/leads/{code}/call-logs', [CallLogController::class, 'store']);
+Route::post('/leads/{code}/meetings', [MeetingController::class, 'store']);
+Route::patch('/leads/{code}/meetings/{meeting}', [MeetingController::class, 'update']);
 Route::apiResource('whatsapp-templates', WhatsappTemplateController::class)->except(['show']);
 
 // Customers
@@ -57,6 +62,10 @@ Route::patch('/quotations/{code}', [QuotationController::class, 'update']);
 Route::post('/quotations/{code}/convert', [QuotationController::class, 'convertToSalesOrder']);
 Route::get('/quotations/{code}/pdf', [QuotationController::class, 'pdf']);
 Route::post('/quotations/{code}/email', [QuotationController::class, 'email']);
+Route::middleware('role:sales_manager')->group(function () {
+    Route::post('/quotations/{code}/approve-discount', [QuotationController::class, 'approveDiscount']);
+    Route::post('/quotations/{code}/reject-discount', [QuotationController::class, 'rejectDiscount']);
+});
 
 // Sales Orders
 Route::get('/sales-orders', [SalesOrderController::class, 'index']);

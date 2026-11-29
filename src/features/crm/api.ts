@@ -20,6 +20,49 @@ export interface LeadActivity {
   actor: StaffRef | null
 }
 
+export type CallType = 'incoming' | 'outgoing'
+export type CallOutcome =
+  | 'interested'
+  | 'follow-up-required'
+  | 'quotation-sent'
+  | 'order-confirmed'
+  | 'complaint-registered'
+  | 'service-scheduled'
+  | 'closed'
+
+export const CALL_OUTCOMES: { value: CallOutcome; label: string }[] = [
+  { value: 'interested', label: 'Interested' },
+  { value: 'follow-up-required', label: 'Follow-up Required' },
+  { value: 'quotation-sent', label: 'Quotation Sent' },
+  { value: 'order-confirmed', label: 'Order Confirmed' },
+  { value: 'complaint-registered', label: 'Complaint Registered' },
+  { value: 'service-scheduled', label: 'Service Scheduled' },
+  { value: 'closed', label: 'Closed' },
+]
+
+export interface CallLog {
+  id: number
+  callType: CallType
+  occurredAt: string
+  durationMinutes: number | null
+  notes: string | null
+  outcome: CallOutcome
+  nextFollowUp: string | null
+  creator: StaffRef | null
+}
+
+export type MeetingStatus = 'scheduled' | 'completed' | 'cancelled'
+
+export interface Meeting {
+  id: number
+  title: string
+  scheduledAt: string
+  meetingLink: string | null
+  notes: string | null
+  status: MeetingStatus
+  creator: StaffRef | null
+}
+
 export interface Lead {
   id: string
   company: string
@@ -36,6 +79,8 @@ export interface Lead {
   nextFollowUp: string | null
   createdAt: string
   activities?: LeadActivity[]
+  callLogs?: CallLog[]
+  meetings?: Meeting[]
 }
 
 export function useLeads(params?: { search?: string; source?: string; stage?: string; per_page?: number }) {
@@ -83,6 +128,47 @@ export function useAddLeadActivity(id: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { type: string; title: string; description?: string }) => api.post<LeadActivity>(`/leads/${id}/activities`, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['leads', id] }),
+  })
+}
+
+export interface AddCallLogInput {
+  call_type: CallType
+  occurred_at: string
+  duration_minutes?: number
+  notes?: string
+  outcome: CallOutcome
+  next_follow_up?: string
+}
+
+export function useAddCallLog(id: string | undefined) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: AddCallLogInput) => api.post<CallLog>(`/leads/${id}/call-logs`, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['leads', id] }),
+  })
+}
+
+export interface ScheduleMeetingInput {
+  title: string
+  scheduled_at: string
+  meeting_link?: string
+  notes?: string
+}
+
+export function useScheduleMeeting(id: string | undefined) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: ScheduleMeetingInput) => api.post<Meeting>(`/leads/${id}/meetings`, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['leads', id] }),
+  })
+}
+
+export function useUpdateMeetingStatus(id: string | undefined) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ meetingId, status }: { meetingId: number; status: MeetingStatus }) =>
+      api.patch<Meeting>(`/leads/${id}/meetings/${meetingId}`, { status }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['leads', id] }),
   })
 }

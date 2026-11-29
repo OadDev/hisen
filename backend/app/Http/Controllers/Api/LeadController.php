@@ -36,7 +36,7 @@ class LeadController extends Controller
 
     public function show(string $code)
     {
-        return Lead::where('code', $code)->with(['owner', 'activities.actor'])->firstOrFail();
+        return Lead::where('code', $code)->with(['owner', 'activities.actor', 'callLogs.creator', 'meetings.creator'])->firstOrFail();
     }
 
     public function store(Request $request)
@@ -97,7 +97,7 @@ class LeadController extends Controller
             ]);
         }
 
-        return $lead->fresh(['owner', 'activities']);
+        return $lead->fresh(['owner', 'activities', 'callLogs.creator', 'meetings.creator']);
     }
 
     public function addActivity(Request $request, string $code)

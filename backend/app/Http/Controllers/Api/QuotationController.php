@@ -22,7 +22,7 @@ class QuotationController extends Controller
 
     public function index(Request $request)
     {
-        $query = Quotation::query()->with(['customer', 'owner', 'lineItems', 'versions']);
+        $query = Quotation::query()->with(['customer', 'owner', 'lineItems', 'versions', 'discountApprover']);
 
         if ($status = $request->string('status')->toString()) {
             $query->where('status', $status);
@@ -40,7 +40,7 @@ class QuotationController extends Controller
 
     public function show(string $code)
     {
-        $quotation = Quotation::where('code', $code)->with(['customer', 'owner', 'lineItems', 'versions.updatedBy'])->firstOrFail();
+        $quotation = Quotation::where('code', $code)->with(['customer', 'owner', 'lineItems', 'versions.updatedBy', 'discountApprover'])->firstOrFail();
 
         return $this->withTotal($quotation);
     }
@@ -73,6 +73,7 @@ class QuotationController extends Controller
                 'valid_until' => $data['valid_until'] ?? now()->addDays(30),
                 'discount_pct' => $data['discount_pct'] ?? 0,
                 'tax_pct' => $data['tax_pct'] ?? 18,
+                'discount_approval_status' => $this->discountApprovalStatusFor($data['discount_pct'] ?? 0),
             ]);
 
             foreach ($data['line_items'] as $item) {
@@ -91,7 +92,7 @@ class QuotationController extends Controller
 
         AuditLog::record('Created', "Quotation {$quotation->code}", 'Sales', $request->user()?->id);
 
-        return response()->json($this->withTotal($quotation->load(['customer', 'owner', 'lineItems', 'versions'])), 201);
+        return response()->json($this->withTotal($quotation->load(['customer', 'owner', 'lineItems', 'versions', 'discountApprover'])), 201);
     }
 
     public function update(Request $request, string $code)
@@ -106,6 +107,14 @@ class QuotationController extends Controller
             'note' => ['nullable', 'string'],
         ]);
 
+        // Re-evaluated on every discount change so a wider discount always needs
+        // a fresh approval, rather than riding on an approval for a smaller one.
+        if (array_key_exists('discount_pct', $data) && (float) $data['discount_pct'] !== (float) $quotation->discount_pct) {
+            $data['discount_approval_status'] = $this->discountApprovalStatusFor($data['discount_pct']);
+            $data['discount_approved_by'] = null;
+            $data['discount_approved_at'] = null;
+        }
+
         $quotation->update(collect($data)->except('note')->toArray());
 
         if ($request->filled('note')) {
@@ -119,12 +128,59 @@ class QuotationController extends Controller
 
         AuditLog::record('Updated', "Quotation {$quotation->code}", 'Sales', $request->user()?->id);
 
-        return $this->withTotal($quotation->fresh(['customer', 'owner', 'lineItems', 'versions']));
+        return $this->withTotal($quotation->fresh(['customer', 'owner', 'lineItems', 'versions', 'discountApprover']));
+    }
+
+    public function approveDiscount(Request $request, string $code)
+    {
+        $quotation = Quotation::where('code', $code)->firstOrFail();
+
+        if ($quotation->discount_approval_status !== 'pending') {
+            return response()->json(['message' => 'This quotation has no discount pending approval.'], 422);
+        }
+
+        $quotation->update([
+            'discount_approval_status' => 'approved',
+            'discount_approved_by' => $request->user()?->id,
+            'discount_approved_at' => now(),
+        ]);
+
+        AuditLog::record('Approved discount', "Quotation {$quotation->code} ({$quotation->discount_pct}%)", 'Sales', $request->user()?->id);
+
+        return $this->withTotal($quotation->fresh(['customer', 'owner', 'lineItems', 'versions', 'discountApprover']));
+    }
+
+    public function rejectDiscount(Request $request, string $code)
+    {
+        $quotation = Quotation::where('code', $code)->firstOrFail();
+
+        if ($quotation->discount_approval_status !== 'pending') {
+            return response()->json(['message' => 'This quotation has no discount pending approval.'], 422);
+        }
+
+        $quotation->update([
+            'discount_approval_status' => 'rejected',
+            'discount_approved_by' => $request->user()?->id,
+            'discount_approved_at' => now(),
+        ]);
+
+        AuditLog::record('Rejected discount', "Quotation {$quotation->code} ({$quotation->discount_pct}%)", 'Sales', $request->user()?->id);
+
+        return $this->withTotal($quotation->fresh(['customer', 'owner', 'lineItems', 'versions', 'discountApprover']));
     }
 
     public function convertToSalesOrder(Request $request, string $code)
     {
         $quotation = Quotation::where('code', $code)->with('lineItems')->firstOrFail();
+
+        if ($quotation->discount_approval_status === 'pending') {
+            return response()->json(['message' => 'This discount needs sales manager approval before the quotation can be converted.'], 422);
+        }
+
+        if ($quotation->discount_approval_status === 'rejected') {
+            return response()->json(['message' => 'This discount was rejected. Lower the discount or request approval again before converting.'], 422);
+        }
+
         $total = $this->calculateTotal($quotation);
 
         $order = SalesOrder::create([
@@ -185,6 +241,11 @@ class QuotationController extends Controller
         AuditLog::record('Emailed', "Quotation {$quotation->code} to {$recipient}", 'Sales', $request->user()?->id);
 
         return response()->json(['message' => "Quotation emailed to {$recipient}."]);
+    }
+
+    private function discountApprovalStatusFor(float $discountPct): string
+    {
+        return $discountPct > Quotation::DISCOUNT_APPROVAL_THRESHOLD ? 'pending' : 'none';
     }
 
     private function resolveHeadOffice(Quotation $quotation)
