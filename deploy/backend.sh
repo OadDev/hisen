@@ -17,6 +17,8 @@
 # Invoked as: bash deploy/backend.sh <web-root-path> [deploy-secret]
 set -e
 
+echo "backend.sh starting"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 WEB_ROOT="$1"
@@ -77,6 +79,8 @@ set_env_var MAIL_PORT "$MAIL_PORT"
 set_env_var MAIL_USERNAME "$MAIL_USERNAME"
 set_env_var MAIL_PASSWORD "$MAIL_PASSWORD"
 set_env_var MAIL_FROM_ADDRESS "$MAIL_FROM_ADDRESS"
+
+echo "backend.sh: .env patched, running composer"
 
 if [ ! -f "$WEB_ROOT/.htaccess" ]; then
   cat > "$WEB_ROOT/.htaccess" <<'HTACCESS'
