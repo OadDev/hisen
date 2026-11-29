@@ -38,30 +38,45 @@ if [ ! -f "$ENV_FILE" ] && [ -f "$APP_DIR/backend/.env.example" ]; then
   cp "$APP_DIR/backend/.env.example" "$ENV_FILE"
 fi
 
-if [ -n "$DEPLOY_SECRET_VALUE" ] && [ -f "$ENV_FILE" ]; then
-  if grep -q '^DEPLOY_SECRET=' "$ENV_FILE"; then
+# Sets KEY=VALUE in .env, replacing an existing line for KEY or appending
+# a new one. No-op if VALUE is empty, so secrets that aren't configured
+# (e.g. mail not set up yet) leave the .env.example default in place.
+set_env_var() {
+  local key="$1" val="$2"
+  [ -z "$val" ] && return
+  [ -f "$ENV_FILE" ] || return
+  if grep -q "^${key}=" "$ENV_FILE"; then
     tmp="$(mktemp)"
-    awk -v val="$DEPLOY_SECRET_VALUE" 'BEGIN{FS=OFS="="} $1=="DEPLOY_SECRET"{$0="DEPLOY_SECRET="val} {print}' "$ENV_FILE" > "$tmp"
+    awk -v k="$key" -v val="$val" 'BEGIN{FS=OFS="="} $1==k{$0=k"="val} {print}' "$ENV_FILE" > "$tmp"
     mv "$tmp" "$ENV_FILE"
   else
-    printf '\nDEPLOY_SECRET=%s\n' "$DEPLOY_SECRET_VALUE" >> "$ENV_FILE"
+    printf '\n%s=%s\n' "$key" "$val" >> "$ENV_FILE"
   fi
-fi
+}
+
+set_env_var DEPLOY_SECRET "$DEPLOY_SECRET_VALUE"
 
 # `php artisan key:generate` needs the real Laravel bootstrap, which can't
 # run under this host's CLI PHP -- but an APP_KEY is just base64-encoded
 # random bytes, so generate it directly (matching Laravel's own format) if
 # it's missing.
 if [ -f "$ENV_FILE" ] && ! grep -q '^APP_KEY=.\+' "$ENV_FILE"; then
-  NEW_APP_KEY="base64:$(openssl rand -base64 32)"
-  if grep -q '^APP_KEY=' "$ENV_FILE"; then
-    tmp="$(mktemp)"
-    awk -v val="$NEW_APP_KEY" 'BEGIN{FS=OFS="="} $1=="APP_KEY"{$0="APP_KEY="val} {print}' "$ENV_FILE" > "$tmp"
-    mv "$tmp" "$ENV_FILE"
-  else
-    printf '\nAPP_KEY=%s\n' "$NEW_APP_KEY" >> "$ENV_FILE"
-  fi
+  set_env_var APP_KEY "base64:$(openssl rand -base64 32)"
 fi
+
+# Real SMTP credentials for sending quotation/notification emails, passed
+# in as environment variables by the deploy workflow (GitHub secrets) --
+# never committed to .env.example. MAIL_MAILER is only switched to smtp
+# once a real host is actually provided, so local/CI runs still default
+# to .env.example's log driver.
+if [ -n "$MAIL_HOST" ]; then
+  set_env_var MAIL_MAILER smtp
+fi
+set_env_var MAIL_HOST "$MAIL_HOST"
+set_env_var MAIL_PORT "$MAIL_PORT"
+set_env_var MAIL_USERNAME "$MAIL_USERNAME"
+set_env_var MAIL_PASSWORD "$MAIL_PASSWORD"
+set_env_var MAIL_FROM_ADDRESS "$MAIL_FROM_ADDRESS"
 
 if [ ! -f "$WEB_ROOT/.htaccess" ]; then
   cat > "$WEB_ROOT/.htaccess" <<'HTACCESS'

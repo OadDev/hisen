@@ -13,7 +13,7 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { EmptyState } from '@/components/shared/empty-state'
 import { PageSkeleton } from '@/components/shared/page-skeleton'
-import { useQuotation, useConvertQuotationToSalesOrder, useUpdateQuotation, openQuotationPdf, type QuotationPriority } from '@/features/quotations/api'
+import { useQuotation, useConvertQuotationToSalesOrder, useUpdateQuotation, useEmailQuotation, openQuotationPdf, type QuotationPriority } from '@/features/quotations/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api-client'
@@ -24,6 +24,7 @@ export function QuotationDetailPage() {
   const { data: quotation, isLoading, isError, error } = useQuotation(id)
   const convert = useConvertQuotationToSalesOrder()
   const updateQuotation = useUpdateQuotation()
+  const emailQuotation = useEmailQuotation()
   const [pdfLoading, setPdfLoading] = useState(false)
 
   if (isLoading) {
@@ -89,6 +90,16 @@ export function QuotationDetailPage() {
     }
   }
 
+  async function handleEmail() {
+    if (!id) return
+    try {
+      const result = await emailQuotation.mutateAsync({ id })
+      toast.success(result.message)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to send email')
+    }
+  }
+
   return (
     <div>
       <Button variant="ghost" size="sm" className="mb-2 -ml-2 text-muted-foreground" onClick={() => navigate('/quotations')}>
@@ -102,7 +113,9 @@ export function QuotationDetailPage() {
             <StatusBadge status={quotation.priority} className="text-sm px-3 py-1" />
             <StatusBadge status={quotation.status} className="text-sm px-3 py-1" />
             <Button size="sm" variant="outline" onClick={handlePrint} disabled={pdfLoading}><Printer /> {pdfLoading ? 'Preparing…' : 'Print'}</Button>
-            <Button size="sm" variant="outline"><Mail /> Email</Button>
+            <Button size="sm" variant="outline" onClick={handleEmail} disabled={emailQuotation.isPending}>
+              <Mail /> {emailQuotation.isPending ? 'Sending…' : 'Email'}
+            </Button>
             <Button size="sm" variant="outline"><MessageCircle /> WhatsApp</Button>
             {quotation.status !== 'won' && (
               <Button size="sm" onClick={handleConvert} disabled={convert.isPending}>

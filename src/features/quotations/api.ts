@@ -108,6 +108,13 @@ export function useConvertQuotationToSalesOrder() {
   })
 }
 
+/** Emails the quotation PDF to the customer's primary contact (or a given address). */
+export function useEmailQuotation() {
+  return useMutation({
+    mutationFn: ({ id, to }: { id: string; to?: string }) => api.post<{ message: string }>(`/quotations/${id}/email`, to ? { to } : undefined),
+  })
+}
+
 /** Fetches the quotation PDF (auth required, so it can't be a plain link) and opens it in a new tab. */
 export async function openQuotationPdf(id: string) {
   const blob = await api.getBlob(`/quotations/${id}/pdf`)

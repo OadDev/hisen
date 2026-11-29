@@ -56,6 +56,7 @@ Route::get('/quotations/{code}', [QuotationController::class, 'show']);
 Route::patch('/quotations/{code}', [QuotationController::class, 'update']);
 Route::post('/quotations/{code}/convert', [QuotationController::class, 'convertToSalesOrder']);
 Route::get('/quotations/{code}/pdf', [QuotationController::class, 'pdf']);
+Route::post('/quotations/{code}/email', [QuotationController::class, 'email']);
 
 // Sales Orders
 Route::get('/sales-orders', [SalesOrderController::class, 'index']);

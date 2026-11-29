@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\QuotationMail;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Quotation;
@@ -13,6 +14,7 @@ use App\Traits\GeneratesCode;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 class QuotationController extends Controller
 {
@@ -150,8 +152,7 @@ class QuotationController extends Controller
     public function pdf(string $code)
     {
         $quotation = Quotation::where('code', $code)->with(['customer.branches', 'owner', 'lineItems'])->firstOrFail();
-        $headOffice = $quotation->customer?->branches->firstWhere('is_head_office', true)
-            ?? $quotation->customer?->branches->first();
+        $headOffice = $this->resolveHeadOffice($quotation);
         $totals = $this->totals($quotation);
 
         $pdf = Pdf::loadView('pdf.quotation', [
@@ -161,6 +162,35 @@ class QuotationController extends Controller
         ]);
 
         return $pdf->stream("{$quotation->code}.pdf");
+    }
+
+    public function email(Request $request, string $code)
+    {
+        $quotation = Quotation::where('code', $code)->with(['customer.branches', 'customer.contacts', 'owner', 'lineItems'])->firstOrFail();
+
+        $data = $request->validate([
+            'to' => ['nullable', 'email'],
+        ]);
+
+        $recipient = $data['to']
+            ?? $quotation->customer?->contacts->firstWhere('is_primary', true)?->email
+            ?? $quotation->customer?->contacts->first()?->email;
+
+        if (! $recipient) {
+            return response()->json(['message' => 'This customer has no contact email on file. Add one or provide a recipient email.'], 422);
+        }
+
+        Mail::to($recipient)->send(new QuotationMail($quotation, $this->totals($quotation), $this->resolveHeadOffice($quotation)));
+
+        AuditLog::record('Emailed', "Quotation {$quotation->code} to {$recipient}", 'Sales', $request->user()?->id);
+
+        return response()->json(['message' => "Quotation emailed to {$recipient}."]);
+    }
+
+    private function resolveHeadOffice(Quotation $quotation)
+    {
+        return $quotation->customer?->branches->firstWhere('is_head_office', true)
+            ?? $quotation->customer?->branches->first();
     }
 
     private function calculateTotal(Quotation $quotation): float
