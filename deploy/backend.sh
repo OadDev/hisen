@@ -104,16 +104,31 @@ cd "$APP_DIR/backend"
 # script with zero output, the same class of bug fixed in set_env_var
 # above -- surface a clear error instead of dying silently.
 COMPOSER_BIN="$(command -v composer || true)"
-composer_php="$(command -v php || command -v lsphp || true)"
+composer_php=""
+for candidate in php php8.3 php8.2 php8.1 php8.0 php7.4 lsphp; do
+  found="$(command -v "$candidate" || true)"
+  if [ -n "$found" ]; then
+    composer_php="$found"
+    break
+  fi
+done
 
 echo "backend.sh: composer_php=[$composer_php] composer_bin=[$COMPOSER_BIN]"
 
-if [ -z "$COMPOSER_BIN" ] || [ -z "$composer_php" ]; then
-  echo "backend.sh: ERROR - could not resolve composer or php on PATH" >&2
+if [ -z "$COMPOSER_BIN" ]; then
+  echo "backend.sh: ERROR - could not resolve composer on PATH" >&2
   exit 1
 fi
 
-"$composer_php" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --ignore-platform-reqs --no-scripts
+if [ -n "$composer_php" ]; then
+  "$composer_php" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --ignore-platform-reqs --no-scripts
+else
+  # No explicit PHP interpreter found under any common name -- fall back
+  # to composer's own shebang (it's executable and starts with
+  # `#!/usr/bin/env php` or similar) rather than failing outright.
+  echo "backend.sh: no php binary found under a known name, trying composer's own shebang"
+  "$COMPOSER_BIN" install --no-dev --optimize-autoloader --ignore-platform-reqs --no-scripts
+fi
 
 echo "backend.sh: composer finished, linking /api"
 
