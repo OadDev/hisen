@@ -14,7 +14,11 @@ class BomComponentController extends Controller
 
         $tree = BomComponent::where('machine_product_id', $request->integer('product_id'))
             ->whereNull('parent_id')
-            ->with('children')
+            // One level deeper than the UI currently renders, so every returned node --
+            // including leaves -- has its `children` relation loaded (and so serializes
+            // as `children: []` rather than the key being absent) instead of only the
+            // top-level assemblies.
+            ->with('children.children')
             ->get();
 
         return response()->json($tree);

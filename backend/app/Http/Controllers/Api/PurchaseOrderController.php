@@ -27,6 +27,25 @@ class PurchaseOrderController extends Controller
         return ['item'];
     }
 
+    public function index(Request $request)
+    {
+        $query = PurchaseOrder::query()->with('vendor');
+
+        if ($vendorId = $request->integer('vendor_id')) {
+            $query->where('vendor_id', $vendorId);
+        }
+
+        if ($search = $request->string('search')->toString()) {
+            $query->where('item', 'like', "%{$search}%");
+        }
+
+        if ($status = $request->string('status')->toString()) {
+            $query->where('status', $status);
+        }
+
+        return $query->orderByDesc('id')->paginate($request->integer('per_page', 25));
+    }
+
     protected function rules(bool $isUpdate): array
     {
         $required = $isUpdate ? 'sometimes' : 'required';

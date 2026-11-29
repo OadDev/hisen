@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Star } from 'lucide-react'
@@ -7,11 +8,15 @@ import { DataTable } from '@/components/shared/data-table'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
-import { VENDORS, type Vendor } from '@/mock/vendors'
+import { PageSkeleton } from '@/components/shared/page-skeleton'
+import { useVendors, type Vendor } from '@/features/vendors/api'
+import { VendorFormDialog } from '@/features/vendors/components/vendor-form-dialog'
 import { formatCurrency } from '@/lib/utils'
 
 export function VendorsPage() {
   const navigate = useNavigate()
+  const [newOpen, setNewOpen] = useState(false)
+  const { data: vendorsPage, isLoading } = useVendors({ per_page: 100 })
 
   const columns: ColumnDef<Vendor>[] = [
     {
@@ -48,14 +53,19 @@ export function VendorsPage() {
     { accessorKey: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} /> },
   ]
 
+  if (isLoading) {
+    return <PageSkeleton />
+  }
+
   return (
     <div>
       <PageHeader
         title="Vendors"
         description="Vendor profiles, performance scorecards, and certifications."
-        actions={<EntityToolbar newLabel="New Vendor" onNew={() => {}} />}
+        actions={<EntityToolbar newLabel="New Vendor" onNew={() => setNewOpen(true)} />}
       />
-      <DataTable columns={columns} data={VENDORS} enableSelection searchPlaceholder="Search vendors..." />
+      <DataTable columns={columns} data={vendorsPage?.data ?? []} enableSelection searchPlaceholder="Search vendors..." />
+      <VendorFormDialog open={newOpen} onOpenChange={setNewOpen} />
     </div>
   )
 }

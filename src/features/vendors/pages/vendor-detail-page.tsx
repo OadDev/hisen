@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Star, MapPin } from 'lucide-react'
+import { ArrowLeft, Star, MapPin, AlertTriangle } from 'lucide-react'
 import { PageHeader } from '@/components/shared/page-header'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,21 +7,32 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { EmptyState } from '@/components/shared/empty-state'
+import { PageSkeleton } from '@/components/shared/page-skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { vendorById } from '@/mock/vendors'
-import { PURCHASE_ORDERS } from '@/mock/purchase'
+import { useVendor, useVendorPurchaseOrders } from '@/features/vendors/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 
 export function VendorDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const vendor = id ? vendorById(id) : undefined
+  const { data: vendor, isLoading, isError, error } = useVendor(id)
+  const { data: ordersPage } = useVendorPurchaseOrders(vendor?.dbId)
 
-  if (!vendor) {
-    return <EmptyState title="Vendor not found" description="This vendor may have been removed." />
+  if (isLoading) {
+    return <PageSkeleton />
   }
 
-  const orders = PURCHASE_ORDERS.filter((po) => po.vendorId === vendor.id)
+  if (isError || !vendor) {
+    return (
+      <EmptyState
+        icon={AlertTriangle}
+        title="Vendor not found"
+        description={error?.message ?? 'This vendor may have been removed.'}
+      />
+    )
+  }
+
+  const orders = ordersPage?.data ?? []
 
   return (
     <div>
@@ -66,7 +77,7 @@ export function VendorDetailPage() {
                       <TableCell className="font-medium">{po.id}</TableCell>
                       <TableCell>{po.item}</TableCell>
                       <TableCell className="text-right">{formatCurrency(po.totalValue)}</TableCell>
-                      <TableCell>{formatDate(po.expectedDelivery)}</TableCell>
+                      <TableCell>{po.expectedDelivery ? formatDate(po.expectedDelivery) : '—'}</TableCell>
                       <TableCell><StatusBadge status={po.status} /></TableCell>
                     </TableRow>
                   ))}
@@ -95,7 +106,7 @@ export function VendorDetailPage() {
           <Card>
             <CardHeader><CardTitle className="text-base">Certifications</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              {vendor.certifications.length ? vendor.certifications.map((c) => <Badge key={c} variant="secondary">{c}</Badge>) : <p className="text-sm text-muted-foreground">None on file</p>}
+              {vendor.certifications?.length ? vendor.certifications.map((c) => <Badge key={c} variant="secondary">{c}</Badge>) : <p className="text-sm text-muted-foreground">None on file</p>}
             </CardContent>
           </Card>
         </div>

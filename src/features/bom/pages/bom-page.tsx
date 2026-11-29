@@ -17,7 +17,7 @@ import { toast } from 'sonner'
 import { ApiError } from '@/lib/api-client'
 
 function componentCost(c: BomComponent): number {
-  if (c.children.length > 0) return c.children.reduce((sum, child) => sum + componentCost(child) * child.quantity, 0)
+  if (c.children && c.children.length > 0) return c.children.reduce((sum, child) => sum + componentCost(child) * child.quantity, 0)
   return c.unitCost
 }
 
@@ -35,10 +35,10 @@ export function BomPage() {
   const deleteComponent = useDeleteBomComponent(selectedMachineId)
 
   const machine = machines.find((m) => m.id === selectedMachineId)
-  const tree = bomTree ?? []
+  const tree = useMemo(() => bomTree ?? [], [bomTree])
 
   const totalCost = useMemo(() => tree.reduce((sum, c) => sum + componentCost(c) * c.quantity, 0), [tree])
-  const totalParts = useMemo(() => tree.reduce((sum, c) => sum + c.children.length, 0), [tree])
+  const totalParts = useMemo(() => tree.reduce((sum, c) => sum + (c.children?.length ?? 0), 0), [tree])
 
   async function handleFieldCommit(id: number, field: 'quantity' | 'unit_cost', value: number) {
     if (Number.isNaN(value)) return
@@ -130,7 +130,7 @@ export function BomPage() {
                   </AccordionTrigger>
                   <AccordionContent>
                     <div className="flex flex-col divide-y">
-                      {assembly.children.map((c) => (
+                      {(assembly.children ?? []).map((c) => (
                         <div key={c.id} className="grid grid-cols-6 items-center gap-2 py-2 text-sm">
                           <span className="col-span-2 font-medium">{c.name}</span>
                           <span className="text-muted-foreground">{c.partNo}</span>

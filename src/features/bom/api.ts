@@ -11,7 +11,7 @@ export interface BomComponent {
   unit: string
   unitCost: number
   supplier: string | null
-  children: BomComponent[]
+  children?: BomComponent[]
 }
 
 export function useBomTree(productId: number | undefined) {
