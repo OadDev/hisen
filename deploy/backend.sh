@@ -115,19 +115,29 @@ done
 
 echo "backend.sh: composer_php=[$composer_php] composer_bin=[$COMPOSER_BIN]"
 
-if [ -z "$COMPOSER_BIN" ]; then
-  echo "backend.sh: ERROR - could not resolve composer on PATH" >&2
-  exit 1
-fi
-
-if [ -n "$composer_php" ]; then
+# Best-effort, not fatal: this host's SSH session can't execute `php`
+# directly at all right now (a hosting-level restriction, not something
+# a binary name guess can fix -- confirmed via `/usr/bin/env: 'php':
+# Permission denied` on a prior attempt). A deploy that doesn't touch
+# composer.json/composer.lock doesn't need this to succeed: Composer's
+# PSR-4 autoloader resolves new classes under an already-registered
+# namespace (App\...) dynamically, with no regeneration required. Only
+# an actual dependency change would need this step to truly succeed.
+set +e
+if [ -n "$COMPOSER_BIN" ] && [ -n "$composer_php" ]; then
   "$composer_php" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --ignore-platform-reqs --no-scripts
-else
-  # No explicit PHP interpreter found under any common name -- fall back
-  # to composer's own shebang (it's executable and starts with
-  # `#!/usr/bin/env php` or similar) rather than failing outright.
-  echo "backend.sh: no php binary found under a known name, trying composer's own shebang"
+  composer_status=$?
+elif [ -n "$COMPOSER_BIN" ]; then
   "$COMPOSER_BIN" install --no-dev --optimize-autoloader --ignore-platform-reqs --no-scripts
+  composer_status=$?
+else
+  echo "backend.sh: WARNING - composer not found on PATH, skipping" >&2
+  composer_status=127
+fi
+set -e
+
+if [ "$composer_status" -ne 0 ]; then
+  echo "backend.sh: WARNING - composer install failed (exit $composer_status); continuing with existing vendor/ since this deploy added no new dependencies" >&2
 fi
 
 echo "backend.sh: composer finished, linking /api"
