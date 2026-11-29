@@ -43,8 +43,8 @@ fi
 # (e.g. mail not set up yet) leave the .env.example default in place.
 set_env_var() {
   local key="$1" val="$2"
-  [ -z "$val" ] && return
-  [ -f "$ENV_FILE" ] || return
+  if [ -z "$val" ]; then return 0; fi
+  if [ ! -f "$ENV_FILE" ]; then return 0; fi
   if grep -q "^${key}=" "$ENV_FILE"; then
     tmp="$(mktemp)"
     awk -v k="$key" -v val="$val" 'BEGIN{FS=OFS="="} $1==k{$0=k"="val} {print}' "$ENV_FILE" > "$tmp"
