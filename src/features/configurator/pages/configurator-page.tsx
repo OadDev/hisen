@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronLeft, ChevronRight, FileText, MessageCircle, Send } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/shared/page-header'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,11 +10,15 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
+import { PageSkeleton } from '@/components/shared/page-skeleton'
 import { Stepper } from '@/features/configurator/components/stepper'
 import { ProductThumbnail } from '@/components/shared/product-thumbnail'
-import { MACHINES, VOLTAGE_OPTIONS, COUNTRY_STANDARDS } from '@/mock/products'
-import { CUSTOMERS } from '@/mock/customers'
+import { VOLTAGE_OPTIONS, COUNTRY_STANDARDS } from '@/mock/products'
+import { useProducts } from '@/features/catalog/api'
+import { useCustomers } from '@/features/customers/api'
+import { useCreateQuotation } from '@/features/quotations/api'
 import { formatCurrency } from '@/lib/utils'
+import { ApiError } from '@/lib/api-client'
 
 const MODULES = [
   { id: 'rotary-axis', label: '4th Axis Rotary Attachment', price: 185000 },
@@ -22,13 +26,6 @@ const MODULES = [
   { id: 'advanced-plc', label: 'Advanced PLC Control Package', price: 95000 },
   { id: 'remote-monitoring', label: 'IoT Remote Monitoring Module', price: 65000 },
   { id: 'high-speed-spindle', label: 'High-Speed Spindle Upgrade', price: 145000 },
-]
-
-const ACCESSORY_OPTIONS = [
-  { id: 'chiller', label: 'Water Chiller Unit', price: 78000 },
-  { id: 'dust-extraction', label: 'Dust Extraction System', price: 54000 },
-  { id: 'fume-extractor', label: 'Fume Extractor', price: 42000 },
-  { id: 'vacuum-table', label: 'Vacuum Table', price: 68000 },
 ]
 
 const STEPS = [
@@ -43,30 +40,78 @@ const STEPS = [
 export function ConfiguratorPage() {
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
-  const [machineId, setMachineId] = useState(MACHINES[0]?.id)
+  const [machineId, setMachineId] = useState<number | undefined>()
   const [modules, setModules] = useState<string[]>([])
   const [voltage, setVoltage] = useState(VOLTAGE_OPTIONS[1])
   const [countryStandard, setCountryStandard] = useState(COUNTRY_STANDARDS[0])
-  const [accessories, setAccessories] = useState<string[]>([])
+  const [accessoryIds, setAccessoryIds] = useState<number[]>([])
   const [warranty, setWarranty] = useState('1')
   const [installation, setInstallation] = useState('onsite')
   const [customerId, setCustomerId] = useState<string | undefined>()
 
-  const machine = MACHINES.find((m) => m.id === machineId) ?? MACHINES[0]
+  const { data: machinesPage, isLoading: machinesLoading } = useProducts({ category: 'Machines', per_page: 100 })
+  const { data: accessoriesPage, isLoading: accessoriesLoading } = useProducts({ category: 'Accessories', per_page: 100 })
+  const { data: customersPage, isLoading: customersLoading } = useCustomers({ per_page: 100 })
+  const createQuotation = useCreateQuotation()
+
+  const machines = useMemo(() => (machinesPage?.data ?? []).filter((p) => p.status === 'active'), [machinesPage])
+  const accessoryOptions = useMemo(() => (accessoriesPage?.data ?? []).filter((p) => p.status === 'active'), [accessoriesPage])
+  const customers = customersPage?.data ?? []
+
+  const machine = machines.find((m) => m.id === machineId) ?? machines[0]
 
   const pricing = useMemo(() => {
-    const base = machine?.price ?? 0
+    const base = Number(machine?.price ?? 0)
     const modulesTotal = modules.reduce((sum, id) => sum + (MODULES.find((m) => m.id === id)?.price ?? 0), 0)
-    const accessoriesTotal = accessories.reduce((sum, id) => sum + (ACCESSORY_OPTIONS.find((a) => a.id === id)?.price ?? 0), 0)
+    const accessoriesTotal = accessoryIds.reduce((sum, id) => sum + Number(accessoryOptions.find((a) => a.id === id)?.price ?? 0), 0)
     const warrantyExtra = warranty === '1' ? 0 : warranty === '2' ? base * 0.03 : base * 0.055
     const installationFee = installation === 'onsite' ? 85000 : 0
     const subtotal = base + modulesTotal + accessoriesTotal + warrantyExtra + installationFee
     const gst = subtotal * 0.18
     return { base, modulesTotal, accessoriesTotal, warrantyExtra, installationFee, subtotal, gst, total: subtotal + gst }
-  }, [machine, modules, accessories, warranty, installation])
+  }, [machine, modules, accessoryIds, accessoryOptions, warranty, installation])
 
-  function toggle(list: string[], setList: (v: string[]) => void, id: string) {
+  function toggle<T>(list: T[], setList: (v: T[]) => void, id: T) {
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
+  }
+
+  async function handleGenerateQuotation() {
+    if (!machine) {
+      toast.error('Select a machine first')
+      return
+    }
+    const customer = customers.find((c) => c.id === customerId)
+    if (!customer) {
+      toast.error('Link a customer before generating a quotation')
+      setStep(4)
+      return
+    }
+
+    const lineItems = [
+      { product_name: `${machine.name} (${voltage}, ${countryStandard})`, quantity: 1, unit_price: Number(machine.price) },
+      ...modules.map((id) => {
+        const m = MODULES.find((mod) => mod.id === id)!
+        return { product_name: m.label, quantity: 1, unit_price: m.price }
+      }),
+      ...accessoryIds.map((id) => {
+        const a = accessoryOptions.find((acc) => acc.id === id)!
+        return { product_name: a.name, quantity: 1, unit_price: Number(a.price) }
+      }),
+      ...(pricing.warrantyExtra > 0 ? [{ product_name: `Extended Warranty (${warranty} Years)`, quantity: 1, unit_price: pricing.warrantyExtra }] : []),
+      ...(pricing.installationFee > 0 ? [{ product_name: 'Onsite Installation', quantity: 1, unit_price: pricing.installationFee }] : []),
+    ]
+
+    try {
+      const quotation = await createQuotation.mutateAsync({ customer_id: customer.id, line_items: lineItems })
+      toast.success('Quotation created')
+      navigate(`/quotations/${quotation.id}`)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to create quotation')
+    }
+  }
+
+  if (machinesLoading || accessoriesLoading || customersLoading) {
+    return <PageSkeleton />
   }
 
   return (
@@ -83,19 +128,20 @@ export function ConfiguratorPage() {
             {step === 0 && (
               <div>
                 <h3 className="mb-4 text-sm font-semibold">Choose a machine</h3>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {MACHINES.slice(0, 8).map((m) => (
+                <div className="flex max-h-[420px] flex-col gap-3 overflow-y-auto pr-1">
+                  {machines.length === 0 && <p className="text-sm text-muted-foreground">No active machines in the catalog yet.</p>}
+                  {machines.map((m) => (
                     <button
                       key={m.id}
                       onClick={() => setMachineId(m.id)}
-                      className={`flex items-center gap-3 rounded-lg border p-3 text-left transition-colors ${machineId === m.id ? 'border-primary ring-1 ring-primary' : 'hover:bg-accent/50'}`}
+                      className={`flex items-center gap-3 rounded-lg border p-3 text-left transition-colors ${(machineId ?? machines[0]?.id) === m.id ? 'border-primary ring-1 ring-primary' : 'hover:bg-accent/50'}`}
                     >
-                      <ProductThumbnail seed={m.imageSeed} category={m.category} className="size-14 shrink-0" />
+                      <ProductThumbnail seed={m.sku} category={m.category} className="size-14 shrink-0" />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{m.name}</p>
-                        <p className="text-xs text-muted-foreground">{formatCurrency(m.price)}</p>
+                        <p className="text-xs text-muted-foreground">{formatCurrency(Number(m.price))}</p>
                       </div>
-                      {machineId === m.id && <Check className="ml-auto size-4 shrink-0 text-primary" />}
+                      {(machineId ?? machines[0]?.id) === m.id && <Check className="ml-auto size-4 shrink-0 text-primary" />}
                     </button>
                   ))}
                 </div>
@@ -149,14 +195,15 @@ export function ConfiguratorPage() {
             {step === 3 && (
               <div>
                 <h3 className="mb-4 text-sm font-semibold">Add accessories</h3>
-                <div className="flex flex-col gap-3">
-                  {ACCESSORY_OPTIONS.map((a) => (
+                <div className="flex max-h-[420px] flex-col gap-3 overflow-y-auto pr-1">
+                  {accessoryOptions.length === 0 && <p className="text-sm text-muted-foreground">No active accessories in the catalog yet.</p>}
+                  {accessoryOptions.map((a) => (
                     <label key={a.id} className="flex items-center justify-between rounded-lg border p-3 hover:bg-accent/40">
                       <div className="flex items-center gap-3">
-                        <Checkbox checked={accessories.includes(a.id)} onCheckedChange={() => toggle(accessories, setAccessories, a.id)} />
-                        <span className="text-sm font-medium">{a.label}</span>
+                        <Checkbox checked={accessoryIds.includes(a.id)} onCheckedChange={() => toggle(accessoryIds, setAccessoryIds, a.id)} />
+                        <span className="text-sm font-medium">{a.name}</span>
                       </div>
-                      <span className="text-sm text-muted-foreground">+{formatCurrency(a.price)}</span>
+                      <span className="text-sm text-muted-foreground">+{formatCurrency(Number(a.price))}</span>
                     </label>
                   ))}
                 </div>
@@ -190,13 +237,14 @@ export function ConfiguratorPage() {
                   </RadioGroup>
                 </div>
                 <div>
-                  <h3 className="mb-3 text-sm font-semibold">Link to customer (optional)</h3>
+                  <h3 className="mb-3 text-sm font-semibold">Link to customer</h3>
+                  <p className="mb-2 text-xs text-muted-foreground">Required to generate a quotation from this configuration.</p>
                   <Select value={customerId} onValueChange={setCustomerId}>
                     <SelectTrigger className="w-full sm:w-96">
                       <SelectValue placeholder="Select existing customer" />
                     </SelectTrigger>
                     <SelectContent>
-                      {CUSTOMERS.slice(0, 20).map((c) => (
+                      {customers.map((c) => (
                         <SelectItem key={c.id} value={c.id}>
                           {c.name}
                         </SelectItem>
@@ -214,15 +262,11 @@ export function ConfiguratorPage() {
                   <div className="flex items-start justify-between border-b pb-4">
                     <div>
                       <p className="text-sm text-muted-foreground">Prepared for</p>
-                      <p className="font-medium">{CUSTOMERS.find((c) => c.id === customerId)?.name ?? 'Unassigned Customer'}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm text-muted-foreground">Quotation No.</p>
-                      <p className="font-medium">QTN-{Math.floor(2000 + Math.random() * 900)}</p>
+                      <p className="font-medium">{customers.find((c) => c.id === customerId)?.name ?? 'No customer linked yet'}</p>
                     </div>
                   </div>
                   <div className="mt-4 flex items-center gap-3">
-                    <ProductThumbnail seed={machine?.imageSeed ?? ''} category="Machines" className="size-16 shrink-0" />
+                    <ProductThumbnail seed={machine?.sku ?? ''} category="Machines" className="size-16 shrink-0" />
                     <div>
                       <p className="font-medium">{machine?.name}</p>
                       <p className="text-xs text-muted-foreground">
@@ -230,13 +274,13 @@ export function ConfiguratorPage() {
                       </p>
                     </div>
                   </div>
-                  {(modules.length > 0 || accessories.length > 0) && (
+                  {(modules.length > 0 || accessoryIds.length > 0) && (
                     <div className="mt-4 flex flex-wrap gap-1.5">
                       {modules.map((id) => (
                         <Badge key={id} variant="outline">{MODULES.find((m) => m.id === id)?.label}</Badge>
                       ))}
-                      {accessories.map((id) => (
-                        <Badge key={id} variant="outline">{ACCESSORY_OPTIONS.find((a) => a.id === id)?.label}</Badge>
+                      {accessoryIds.map((id) => (
+                        <Badge key={id} variant="outline">{accessoryOptions.find((a) => a.id === id)?.name}</Badge>
                       ))}
                     </div>
                   )}
@@ -244,16 +288,11 @@ export function ConfiguratorPage() {
                   <PriceRows pricing={pricing} />
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Button onClick={() => { toast.success('Quotation created from configuration'); navigate('/quotations') }}>
-                    <FileText /> Generate Quotation
-                  </Button>
-                  <Button variant="outline">
-                    <Send /> Email PDF
-                  </Button>
-                  <Button variant="outline">
-                    <MessageCircle /> Share via WhatsApp
+                  <Button onClick={handleGenerateQuotation} disabled={createQuotation.isPending}>
+                    <FileText /> {createQuotation.isPending ? 'Creating…' : 'Generate Quotation'}
                   </Button>
                 </div>
+                <p className="mt-2 text-xs text-muted-foreground">You can email the PDF or share it on WhatsApp from the quotation page once it's created.</p>
               </div>
             )}
           </CardContent>

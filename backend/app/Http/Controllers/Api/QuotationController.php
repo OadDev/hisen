@@ -48,7 +48,10 @@ class QuotationController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'customer_id' => ['required', 'exists:customers,id'],
+            // Accepts the customer's code (e.g. "CUS-1047"), not the numeric id: CustomerResource
+            // never exposes the raw id, since every other entity in this app is addressed by its
+            // code from the frontend too.
+            'customer_id' => ['required', 'exists:customers,code'],
             'owner_id' => ['nullable', 'exists:users,id'],
             'currency' => ['nullable', 'string', 'size:3'],
             'valid_until' => ['nullable', 'date'],
@@ -63,13 +66,15 @@ class QuotationController extends Controller
         ]);
 
         $quotation = DB::transaction(function () use ($data, $request) {
+            $customer = Customer::where('code', $data['customer_id'])->firstOrFail();
+
             $quotation = Quotation::create([
                 'code' => self::nextCode(Quotation::class, 'QTN', 2400),
-                'customer_id' => $data['customer_id'],
+                'customer_id' => $customer->id,
                 'owner_id' => $data['owner_id'] ?? $request->user()?->id,
                 'status' => 'draft',
                 'priority' => $data['priority'] ?? 'medium',
-                'currency' => $data['currency'] ?? Customer::find($data['customer_id'])->currency,
+                'currency' => $data['currency'] ?? $customer->currency,
                 'valid_until' => $data['valid_until'] ?? now()->addDays(30),
                 'discount_pct' => $data['discount_pct'] ?? 0,
                 'tax_pct' => $data['tax_pct'] ?? 18,

@@ -74,7 +74,8 @@ export interface CreateQuotationLineItemInput {
 }
 
 export interface CreateQuotationInput {
-  customer_id: number
+  /** The customer's code (e.g. "CUS-1047") — the backend resolves it since Customer responses never expose the raw numeric id. */
+  customer_id: string
   owner_id?: number
   currency?: string
   valid_until?: string
