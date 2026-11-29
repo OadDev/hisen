@@ -86,7 +86,7 @@ export function ProductDetailPage() {
               <FileText /> Add to Quotation
             </Button>
             {product.category === 'Machines' && (
-              <Button variant="outline" onClick={() => navigate('/configurator')}>
+              <Button variant="outline" onClick={() => navigate(`/configurator?machineId=${product.id}`)}>
                 <Wand2 /> Configure This Machine
               </Button>
             )}

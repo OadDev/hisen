@@ -28,7 +28,13 @@ class CustomerController extends Controller
 
     public function show(string $code)
     {
-        $customer = Customer::where('code', $code)->with(['accountOwner', 'branches', 'contacts', 'installedMachines', 'machineRequirements'])->firstOrFail();
+        $customer = Customer::where('code', $code)->with([
+            'accountOwner', 'branches', 'contacts', 'installedMachines', 'machineRequirements',
+            'quotations' => fn ($q) => $q->with('lineItems')->latest(),
+            'salesOrders' => fn ($q) => $q->latest(),
+            'amcContracts' => fn ($q) => $q->latest(),
+            'serviceTickets' => fn ($q) => $q->with('engineer')->latest(),
+        ])->firstOrFail();
 
         return new CustomerResource($customer);
     }

@@ -41,6 +41,50 @@ export interface MachineRequirement {
   createdAt: string
 }
 
+export interface CustomerQuotationSummary {
+  id: string
+  status: string
+  priority: string
+  currency: string
+  total: number
+  validUntil: string | null
+  createdAt: string
+}
+
+export interface CustomerSalesOrderSummary {
+  id: string
+  status: string
+  paymentStatus: string
+  orderValue: number
+  advancePaid: number
+  currency: string
+  orderDate: string
+  expectedDispatch: string | null
+}
+
+export interface CustomerAmcContractSummary {
+  id: string
+  machine: string
+  serialNumber: string | null
+  startDate: string
+  endDate: string
+  visitsPerYear: number
+  visitsCompleted: number
+  value: number
+  status: string
+}
+
+export interface CustomerServiceTicketSummary {
+  id: string
+  subject: string
+  machine: string | null
+  priority: string
+  status: string
+  engineer: string | null
+  slaDueAt: string | null
+  feedbackRating: number | null
+}
+
 export interface Customer {
   id: string
   name: string
@@ -58,6 +102,10 @@ export interface Customer {
   contacts: ContactPerson[]
   installedMachines: InstalledMachine[]
   machineRequirements: MachineRequirement[]
+  quotations: CustomerQuotationSummary[]
+  salesOrders: CustomerSalesOrderSummary[]
+  amcContracts: CustomerAmcContractSummary[]
+  serviceTickets: CustomerServiceTicketSummary[]
   createdAt: string
 }
 
@@ -92,6 +140,17 @@ export function useCreateCustomer() {
   return useMutation({
     mutationFn: (input: CreateCustomerInput) => api.post<Customer>('/customers', input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['customers'] }),
+  })
+}
+
+export function useUpdateCustomer() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: string } & CreateCustomerInput) => api.patch<Customer>(`/customers/${id}`, data),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['customers'] })
+      queryClient.invalidateQueries({ queryKey: ['customers', variables.id] })
+    },
   })
 }
 

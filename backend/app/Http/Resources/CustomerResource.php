@@ -26,6 +26,10 @@ class CustomerResource extends JsonResource
             'contacts' => ContactResource::collection($this->whenLoaded('contacts')),
             'installedMachines' => InstalledMachineResource::collection($this->whenLoaded('installedMachines')),
             'machineRequirements' => MachineRequirementResource::collection($this->whenLoaded('machineRequirements')),
+            'quotations' => CustomerQuotationResource::collection($this->whenLoaded('quotations')),
+            'salesOrders' => CustomerSalesOrderResource::collection($this->whenLoaded('salesOrders')),
+            'amcContracts' => CustomerAmcContractResource::collection($this->whenLoaded('amcContracts')),
+            'serviceTickets' => CustomerServiceTicketResource::collection($this->whenLoaded('serviceTickets')),
             'createdAt' => $this->created_at,
         ];
     }

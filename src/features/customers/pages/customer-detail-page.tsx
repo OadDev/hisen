@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCustomer } from '@/features/customers/api'
 import { MachineRequirementsCard } from '@/features/customers/components/machine-requirements-card'
+import { CustomerFormDialog } from '@/features/customers/components/customer-form-dialog'
 import { SendWhatsAppDialog } from '@/features/whatsapp/components/send-whatsapp-dialog'
 import { formatCurrency, formatDate, initials } from '@/lib/utils'
 
@@ -20,6 +21,7 @@ export function CustomerDetailPage() {
   const navigate = useNavigate()
   const { data: customer, isLoading, isError, error } = useCustomer(id)
   const [whatsAppOpen, setWhatsAppOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
 
   if (isLoading) {
     return <PageSkeleton />
@@ -60,10 +62,10 @@ export function CustomerDetailPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" onClick={() => navigate(`/configurator?customerId=${customer.id}`)}>
             <FileText /> New Quotation
           </Button>
-          <Button size="sm">Edit Customer</Button>
+          <Button size="sm" onClick={() => setEditOpen(true)}>Edit Customer</Button>
         </div>
       </div>
 
@@ -198,18 +200,140 @@ export function CustomerDetailPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="purchases" className="mt-4">
-          <EmptyState icon={FileText} title="Purchase history" description="Quotations and sales orders for this customer will be listed here." />
+        <TabsContent value="purchases" className="mt-4 flex flex-col gap-4">
+          <Card>
+            <CardHeader><CardTitle className="text-base">Quotations</CardTitle></CardHeader>
+            <CardContent>
+              {customer.quotations.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No quotations yet.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Quotation</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Valid Until</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {customer.quotations.map((q) => (
+                      <TableRow key={q.id} className="cursor-pointer" onClick={() => navigate(`/quotations/${q.id}`)}>
+                        <TableCell className="font-medium">{q.id}</TableCell>
+                        <TableCell><StatusBadge status={q.status} /></TableCell>
+                        <TableCell>{q.validUntil ? formatDate(q.validUntil) : '—'}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(q.total, q.currency)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-base">Sales Orders</CardTitle></CardHeader>
+            <CardContent>
+              {customer.salesOrders.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No sales orders yet.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Payment</TableHead>
+                      <TableHead>Expected Dispatch</TableHead>
+                      <TableHead className="text-right">Order Value</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {customer.salesOrders.map((o) => (
+                      <TableRow key={o.id} className="cursor-pointer" onClick={() => navigate(`/sales-orders/${o.id}`)}>
+                        <TableCell className="font-medium">{o.id}</TableCell>
+                        <TableCell><StatusBadge status={o.status} /></TableCell>
+                        <TableCell><StatusBadge status={o.paymentStatus} /></TableCell>
+                        <TableCell>{o.expectedDispatch ? formatDate(o.expectedDispatch) : '—'}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(o.orderValue, o.currency)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
         <TabsContent value="amc" className="mt-4">
-          <EmptyState icon={ShieldCheck} title="AMC & Warranty" description="Active AMC contracts and warranty coverage will be listed here." />
+          {customer.amcContracts.length === 0 ? (
+            <EmptyState icon={ShieldCheck} title="No AMC contracts" description="Active AMC contracts and warranty coverage will be listed here." />
+          ) : (
+            <Card>
+              <CardContent className="pt-6">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Contract</TableHead>
+                      <TableHead>Machine</TableHead>
+                      <TableHead>Coverage</TableHead>
+                      <TableHead>Visits</TableHead>
+                      <TableHead className="text-right">Value</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {customer.amcContracts.map((a) => (
+                      <TableRow key={a.id}>
+                        <TableCell className="font-medium">{a.id}</TableCell>
+                        <TableCell>{a.machine}{a.serialNumber ? ` (${a.serialNumber})` : ''}</TableCell>
+                        <TableCell>{formatDate(a.startDate)} – {formatDate(a.endDate)}</TableCell>
+                        <TableCell>{a.visitsCompleted} / {a.visitsPerYear}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(a.value)}</TableCell>
+                        <TableCell><StatusBadge status={a.status} /></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
         <TabsContent value="service" className="mt-4">
-          <EmptyState icon={Headphones} title="Service history" description="Past service tickets and resolutions will be listed here." />
+          {customer.serviceTickets.length === 0 ? (
+            <EmptyState icon={Headphones} title="No service tickets" description="Past service tickets and resolutions will be listed here." />
+          ) : (
+            <Card>
+              <CardContent className="pt-6">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Ticket</TableHead>
+                      <TableHead>Subject</TableHead>
+                      <TableHead>Machine</TableHead>
+                      <TableHead>Priority</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Engineer</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {customer.serviceTickets.map((t) => (
+                      <TableRow key={t.id}>
+                        <TableCell className="font-medium">{t.id}</TableCell>
+                        <TableCell>{t.subject}</TableCell>
+                        <TableCell>{t.machine ?? '—'}</TableCell>
+                        <TableCell><StatusBadge status={t.priority} /></TableCell>
+                        <TableCell><StatusBadge status={t.status} /></TableCell>
+                        <TableCell>{t.engineer ?? '—'}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
       </Tabs>
 
       <SendWhatsAppDialog open={whatsAppOpen} onOpenChange={setWhatsAppOpen} phone={customer.contacts[0]?.phone} />
+      <CustomerFormDialog open={editOpen} onOpenChange={setEditOpen} customer={customer} />
     </div>
   )
 }

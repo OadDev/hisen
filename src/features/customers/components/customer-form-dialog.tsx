@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -7,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useCreateCustomer } from '@/features/customers/api'
+import { useCreateCustomer, useUpdateCustomer, type Customer } from '@/features/customers/api'
 import { ApiError } from '@/lib/api-client'
 
 const schema = z.object({
@@ -22,7 +23,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-export function CustomerFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function CustomerFormDialog({ open, onOpenChange, customer }: { open: boolean; onOpenChange: (open: boolean) => void; customer?: Customer }) {
   const {
     register,
     control,
@@ -32,23 +33,47 @@ export function CustomerFormDialog({ open, onOpenChange }: { open: boolean; onOp
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { currency: 'INR', status: 'prospect' } })
 
   const createCustomer = useCreateCustomer()
+  const updateCustomer = useUpdateCustomer()
+  const isEditing = !!customer
+
+  useEffect(() => {
+    if (!open) return
+    reset(
+      customer
+        ? {
+            name: customer.name,
+            industry: customer.industry ?? '',
+            gstin: customer.gstin ?? '',
+            currency: customer.currency,
+            creditLimit: customer.creditLimit ? String(customer.creditLimit) : '',
+            creditDays: customer.creditDays ? String(customer.creditDays) : '',
+            status: customer.status,
+          }
+        : { name: '', industry: '', gstin: '', currency: 'INR', creditLimit: '', creditDays: '', status: 'prospect' },
+    )
+  }, [open, customer, reset])
 
   async function onSubmit(values: FormValues) {
+    const input = {
+      name: values.name,
+      industry: values.industry || undefined,
+      gstin: values.gstin || undefined,
+      currency: values.currency,
+      credit_limit: values.creditLimit ? Number(values.creditLimit) : undefined,
+      credit_days: values.creditDays ? Number(values.creditDays) : undefined,
+      status: values.status,
+    }
     try {
-      const customer = await createCustomer.mutateAsync({
-        name: values.name,
-        industry: values.industry || undefined,
-        gstin: values.gstin || undefined,
-        currency: values.currency,
-        credit_limit: values.creditLimit ? Number(values.creditLimit) : undefined,
-        credit_days: values.creditDays ? Number(values.creditDays) : undefined,
-        status: values.status,
-      })
-      toast.success(`Customer ${customer.name} created`)
-      reset()
+      if (customer) {
+        const updated = await updateCustomer.mutateAsync({ id: customer.id, ...input })
+        toast.success(`Customer ${updated.name} updated`)
+      } else {
+        const created = await createCustomer.mutateAsync(input)
+        toast.success(`Customer ${created.name} created`)
+      }
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to create customer')
+      toast.error(err instanceof ApiError ? err.message : `Failed to ${customer ? 'update' : 'create'} customer`)
     }
   }
 
@@ -56,7 +81,7 @@ export function CustomerFormDialog({ open, onOpenChange }: { open: boolean; onOp
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New Customer</DialogTitle>
+          <DialogTitle>{isEditing ? 'Edit Customer' : 'New Customer'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 gap-4">
           <div className="col-span-2 flex flex-col gap-1.5">
@@ -121,7 +146,7 @@ export function CustomerFormDialog({ open, onOpenChange }: { open: boolean; onOp
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>Create Customer</Button>
+            <Button type="submit" disabled={isSubmitting}>{isEditing ? 'Save Changes' : 'Create Customer'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

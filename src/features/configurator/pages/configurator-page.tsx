@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/shared/page-header'
@@ -39,15 +39,19 @@ const STEPS = [
 
 export function ConfiguratorPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [step, setStep] = useState(0)
-  const [machineId, setMachineId] = useState<number | undefined>()
+  const [machineId, setMachineId] = useState<number | undefined>(() => {
+    const v = searchParams.get('machineId')
+    return v ? Number(v) : undefined
+  })
   const [modules, setModules] = useState<string[]>([])
   const [voltage, setVoltage] = useState(VOLTAGE_OPTIONS[1])
   const [countryStandard, setCountryStandard] = useState(COUNTRY_STANDARDS[0])
   const [accessoryIds, setAccessoryIds] = useState<number[]>([])
   const [warranty, setWarranty] = useState('1')
   const [installation, setInstallation] = useState('onsite')
-  const [customerId, setCustomerId] = useState<string | undefined>()
+  const [customerId, setCustomerId] = useState<string | undefined>(() => searchParams.get('customerId') ?? undefined)
 
   const { data: machinesPage, isLoading: machinesLoading } = useProducts({ category: 'Machines', per_page: 100 })
   const { data: accessoriesPage, isLoading: accessoriesLoading } = useProducts({ category: 'Accessories', per_page: 100 })
