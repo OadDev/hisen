@@ -80,7 +80,7 @@ set_env_var MAIL_USERNAME "$MAIL_USERNAME"
 set_env_var MAIL_PASSWORD "$MAIL_PASSWORD"
 set_env_var MAIL_FROM_ADDRESS "$MAIL_FROM_ADDRESS"
 
-echo "backend.sh: .env patched, running composer"
+echo "backend.sh: .env patched"
 
 if [ ! -f "$WEB_ROOT/.htaccess" ]; then
   cat > "$WEB_ROOT/.htaccess" <<'HTACCESS'
@@ -95,10 +95,28 @@ RewriteRule ^ index.html [L]
 HTACCESS
 fi
 
+echo "backend.sh: htaccess ok, resolving composer/php"
+
 cd "$APP_DIR/backend"
 
-COMPOSER_BIN="$(command -v composer)"
-composer_php="$(command -v php || command -v lsphp)"
+# `|| true` guards each lookup: under `set -e`, an unprotected failed
+# command substitution (e.g. composer not on PATH) would abort the whole
+# script with zero output, the same class of bug fixed in set_env_var
+# above -- surface a clear error instead of dying silently.
+COMPOSER_BIN="$(command -v composer || true)"
+composer_php="$(command -v php || command -v lsphp || true)"
+
+echo "backend.sh: composer_php=[$composer_php] composer_bin=[$COMPOSER_BIN]"
+
+if [ -z "$COMPOSER_BIN" ] || [ -z "$composer_php" ]; then
+  echo "backend.sh: ERROR - could not resolve composer or php on PATH" >&2
+  exit 1
+fi
+
 "$composer_php" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --ignore-platform-reqs --no-scripts
 
+echo "backend.sh: composer finished, linking /api"
+
 ln -sfn "$APP_DIR/backend/public" "$WEB_ROOT/api"
+
+echo "backend.sh: done"
