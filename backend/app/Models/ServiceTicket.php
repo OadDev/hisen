@@ -11,7 +11,7 @@ class ServiceTicket extends Model
     use HasFactory;
 
     protected $fillable = [
-        'code', 'customer_id', 'subject', 'description', 'machine', 'priority',
+        'code', 'customer_id', 'subject', 'description', 'machine', 'installed_machine_id', 'priority',
         'status', 'engineer_id', 'sla_due_at', 'feedback_rating',
     ];
 
@@ -23,6 +23,11 @@ class ServiceTicket extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function installedMachine(): BelongsTo
+    {
+        return $this->belongsTo(InstalledMachine::class);
     }
 
     public function engineer(): BelongsTo

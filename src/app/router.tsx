@@ -67,6 +67,7 @@ export const router = createBrowserRouter([
           { path: 'inventory/warehouses', element: lazyPage(() => import('@/features/inventory/pages/warehouses-page').then((m) => ({ default: m.WarehousesPage }))) },
           { path: 'inventory/transfers', element: lazyPage(() => import('@/features/inventory/pages/stock-transfers-page').then((m) => ({ default: m.StockTransfersPage }))) },
           { path: 'machine-tracking', element: lazyPage(() => import('@/features/machine-tracking/pages/machine-tracking-page').then((m) => ({ default: m.MachineTrackingPage }))) },
+          { path: 'machine-tracking/:id', element: lazyPage(() => import('@/features/machine-tracking/pages/machine-detail-page').then((m) => ({ default: m.MachineDetailPage }))) },
 
           { path: 'quality', element: lazyPage(() => import('@/features/quality/pages/quality-control-page').then((m) => ({ default: m.QualityControlPage }))) },
           { path: 'dispatch', element: lazyPage(() => import('@/features/dispatch/pages/dispatch-page').then((m) => ({ default: m.DispatchPage }))) },

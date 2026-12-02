@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\CustomerMachineRequirementController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\GoodsReceiptController;
 use App\Http\Controllers\Api\InstallationController;
+use App\Http\Controllers\Api\InstalledMachineController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\LeadController;
 use App\Http\Controllers\Api\MeetingController;
@@ -97,7 +98,9 @@ Route::apiResource('ncrs', NcrController::class);
 
 // Dispatch & Installation
 Route::apiResource('shipments', ShipmentController::class);
+Route::get('/shipments/{code}/pdf', [ShipmentController::class, 'pdf']);
 Route::apiResource('installations', InstallationController::class);
+Route::apiResource('installed-machines', InstalledMachineController::class)->only(['index', 'show', 'store']);
 
 // Service, Spares, AMC
 Route::apiResource('service-tickets', ServiceTicketController::class);

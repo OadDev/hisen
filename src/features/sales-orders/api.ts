@@ -14,6 +14,8 @@ export interface SalesOrderCustomerRef {
 
 export interface SalesOrder {
   id: string
+  /** Numeric primary key — Shipment.sales_order_id references this, not the code above. */
+  dbId: number
   customer: SalesOrderCustomerRef | null
   owner: StaffRef | null
   status: SalesOrderStatus

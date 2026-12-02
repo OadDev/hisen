@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\CrudsSimpleResource;
 use App\Http\Controllers\Controller;
 use App\Models\Shipment;
 use App\Traits\GeneratesCode;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
 class ShipmentController extends Controller
@@ -49,5 +50,31 @@ class ShipmentController extends Controller
         $data['code'] = self::nextCode(Shipment::class, 'SHP', 8800);
 
         return response()->json(Shipment::create($data)->load($this->with()), 201);
+    }
+
+    public function pdf(string $code)
+    {
+        $shipment = Shipment::where('code', $code)
+            ->with(['salesOrder.customer.branches', 'salesOrder.quotation.lineItems.product'])
+            ->firstOrFail();
+
+        $salesOrder = $shipment->salesOrder;
+        $customer = $salesOrder->customer;
+        $headOffice = $customer?->branches->firstWhere('is_head_office', true) ?? $customer?->branches->first();
+        $lineItems = $salesOrder->quotation?->lineItems ?? collect();
+
+        $pdf = Pdf::loadView('pdf.export-invoice', [
+            'shipment' => $shipment,
+            'salesOrder' => $salesOrder,
+            'customer' => $customer,
+            'headOffice' => $headOffice,
+            'lineItems' => $lineItems,
+        ]);
+
+        if (! $shipment->export_docs_ready) {
+            $shipment->update(['export_docs_ready' => true]);
+        }
+
+        return $pdf->stream("{$shipment->code}-commercial-invoice.pdf");
     }
 }
