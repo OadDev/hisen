@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AmcContractController;
+use App\Http\Controllers\Api\AmcVisitController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\BomComponentController;
 use App\Http\Controllers\Api\CallLogController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Api\ServiceTicketController;
 use App\Http\Controllers\Api\ShipmentController;
 use App\Http\Controllers\Api\StockItemController;
 use App\Http\Controllers\Api\StockTransferController;
+use App\Http\Controllers\Api\StaffDirectoryController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\WarehouseController;
@@ -106,6 +108,8 @@ Route::apiResource('installed-machines', InstalledMachineController::class)->onl
 Route::apiResource('service-tickets', ServiceTicketController::class);
 Route::apiResource('warranty-claims', WarrantyClaimController::class);
 Route::apiResource('amc-contracts', AmcContractController::class);
+Route::post('/amc-contracts/{code}/visits', [AmcVisitController::class, 'store']);
+Route::patch('/amc-visits/{amcVisit}', [AmcVisitController::class, 'update']);
 
 // Finance
 Route::apiResource('invoices', InvoiceController::class);
@@ -117,3 +121,4 @@ Route::middleware('role:super_admin')->group(function () {
     Route::apiResource('users', UserController::class)->except(['show']);
 });
 Route::get('/audit-logs', [AuditLogController::class, 'index']);
+Route::get('/staff', [StaffDirectoryController::class, 'index']);

@@ -11,6 +11,20 @@ export interface StaffRef {
   role: string
 }
 
+/** Minimal, read-only staff listing (no email/phone) for "assign to" dropdowns — open to any authenticated user, unlike the admin-only /users endpoint. */
+export interface StaffDirectoryEntry {
+  id: number
+  name: string
+  role: string
+}
+
+export function useStaffDirectory(params?: { role?: string }) {
+  return useQuery({
+    queryKey: ['staff', params],
+    queryFn: () => api.get<StaffDirectoryEntry[]>('/staff', params),
+  })
+}
+
 export interface LeadActivity {
   id: number
   type: 'call' | 'meeting' | 'email' | 'whatsapp' | 'note' | 'stage-change'

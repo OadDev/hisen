@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AmcContract extends Model
 {
@@ -34,5 +35,10 @@ class AmcContract extends Model
     public function assignedEngineer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_engineer_id');
+    }
+
+    public function visits(): HasMany
+    {
+        return $this->hasMany(AmcVisit::class);
     }
 }

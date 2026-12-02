@@ -72,11 +72,13 @@ export const router = createBrowserRouter([
           { path: 'quality', element: lazyPage(() => import('@/features/quality/pages/quality-control-page').then((m) => ({ default: m.QualityControlPage }))) },
           { path: 'dispatch', element: lazyPage(() => import('@/features/dispatch/pages/dispatch-page').then((m) => ({ default: m.DispatchPage }))) },
           { path: 'installation', element: lazyPage(() => import('@/features/installation/pages/installation-page').then((m) => ({ default: m.InstallationPage }))) },
+          { path: 'installation/:id', element: lazyPage(() => import('@/features/installation/pages/installation-detail-page').then((m) => ({ default: m.InstallationDetailPage }))) },
 
           { path: 'service', element: lazyPage(() => import('@/features/service/pages/service-desk-page').then((m) => ({ default: m.ServiceDeskPage }))) },
           { path: 'service/:id', element: lazyPage(() => import('@/features/service/pages/ticket-detail-page').then((m) => ({ default: m.TicketDetailPage }))) },
           { path: 'spare-parts', element: lazyPage(() => import('@/features/spare-parts/pages/spare-parts-page').then((m) => ({ default: m.SparePartsPage }))) },
           { path: 'amc', element: lazyPage(() => import('@/features/amc/pages/amc-page').then((m) => ({ default: m.AmcPage }))) },
+          { path: 'amc/:id', element: lazyPage(() => import('@/features/amc/pages/amc-detail-page').then((m) => ({ default: m.AmcDetailPage }))) },
           { path: 'whatsapp', element: lazyPage(() => import('@/features/whatsapp/pages/whatsapp-page').then((m) => ({ default: m.WhatsAppPage }))) },
 
           { path: 'finance/invoices', element: lazyPage(() => import('@/features/finance/pages/invoices-page').then((m) => ({ default: m.InvoicesPage }))) },
