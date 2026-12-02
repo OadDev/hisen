@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\NcrController;
 use App\Http\Controllers\Api\PayableController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\PurchaseOrderController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\QcInspectionController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\RfqController;
@@ -121,4 +122,5 @@ Route::middleware('role:super_admin')->group(function () {
     Route::apiResource('users', UserController::class)->except(['show']);
 });
 Route::get('/audit-logs', [AuditLogController::class, 'index']);
+Route::get('/reports/overview', [ReportController::class, 'index']);
 Route::get('/staff', [StaffDirectoryController::class, 'index']);

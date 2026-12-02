@@ -48,3 +48,83 @@ export function useCreateInvoice() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invoices'] }),
   })
 }
+
+export type ExpenseStatus = 'pending' | 'approved' | 'reimbursed'
+
+export interface Expense {
+  id: string
+  category: string
+  description: string | null
+  amount: number
+  expenseDate: string
+  status: ExpenseStatus
+  submittedBy: { id: number; name: string } | null
+}
+
+function normalizeExpense(expense: Expense): Expense {
+  return { ...expense, amount: Number(expense.amount) }
+}
+
+export function useExpenses(params?: { search?: string; status?: string; per_page?: number }) {
+  return useQuery({
+    queryKey: ['expenses', params],
+    queryFn: async () => {
+      const page = await api.get<Page<Expense>>('/expenses', params)
+      return { ...page, data: page.data.map(normalizeExpense) }
+    },
+  })
+}
+
+export interface CreateExpenseInput {
+  category: string
+  description?: string
+  amount: number
+  expense_date: string
+}
+
+export function useCreateExpense() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: CreateExpenseInput) => api.post<Expense>('/expenses', input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['expenses'] }),
+  })
+}
+
+export type PayableStatus = 'pending' | 'paid' | 'overdue'
+
+export interface Payable {
+  id: string
+  vendorName: string
+  amount: number
+  dueDate: string
+  status: PayableStatus
+}
+
+function normalizePayable(payable: Payable): Payable {
+  return { ...payable, amount: Number(payable.amount) }
+}
+
+export function usePayables(params?: { search?: string; status?: string; per_page?: number }) {
+  return useQuery({
+    queryKey: ['payables', params],
+    queryFn: async () => {
+      const page = await api.get<Page<Payable>>('/payables', params)
+      return { ...page, data: page.data.map(normalizePayable) }
+    },
+  })
+}
+
+export interface CreatePayableInput {
+  vendor_id?: number
+  vendor_name: string
+  amount: number
+  due_date: string
+}
+
+export function useCreatePayable() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: CreatePayableInput) => api.post<Payable>('/payables', input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['payables'] }),
+  })
+}

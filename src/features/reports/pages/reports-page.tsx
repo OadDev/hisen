@@ -1,18 +1,10 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { PageHeader } from '@/components/shared/page-header'
-import { EntityToolbar } from '@/components/shared/entity-toolbar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChartTooltip } from '@/components/shared/chart-tooltip'
-import {
-  REVENUE_TREND,
-  PRODUCTION_OUTPUT,
-  INVENTORY_VALUE_TREND,
-  PURCHASE_SPEND,
-  SERVICE_TICKET_TREND,
-  CASH_FLOW,
-  TOP_CUSTOMERS_BY_REVENUE,
-} from '@/mock/analytics'
+import { PageSkeleton } from '@/components/shared/page-skeleton'
+import { useReportsOverview } from '@/features/reports/api'
 import { formatCurrency } from '@/lib/utils'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
@@ -27,12 +19,17 @@ const REPORT_TABS = [
 ]
 
 export function ReportsPage() {
+  const { data, isLoading } = useReportsOverview()
+
+  if (isLoading || !data) {
+    return <PageSkeleton />
+  }
+
   return (
     <div>
       <PageHeader
         title="Reports"
-        description="Drill-down reports across every function with export support."
-        actions={<EntityToolbar showImport={false} newLabel="Schedule Report" onNew={() => {}} />}
+        description="Drill-down reports across every function, computed from live data."
       />
 
       <Tabs defaultValue="sales">
@@ -44,26 +41,26 @@ export function ReportsPage() {
 
         <TabsContent value="sales" className="mt-4">
           <Card>
-            <CardHeader><CardTitle className="text-base">Revenue Trend</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Revenue Trend (Sales Orders, last 6 months)</CardTitle></CardHeader>
             <CardContent className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={REVENUE_TREND}>
+                <AreaChart data={data.revenueTrend}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" tickFormatter={(v) => `${v / 100000}L`} />
                   <Tooltip content={<ChartTooltip formatter={(v) => formatCurrency(v)} />} />
-                  <Area type="monotone" dataKey="revenue" name="Revenue" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.15} strokeWidth={2} />
+                  <Area type="monotone" dataKey="value" name="Revenue" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.15} strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             </CardContent>
           </Card>
           <Card className="mt-4">
-            <CardHeader><CardTitle className="text-base">Top Customers by Revenue</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Top Customers by Lifetime Value</CardTitle></CardHeader>
             <CardContent>
               <Table>
                 <TableHeader><TableRow><TableHead>Customer</TableHead><TableHead className="text-right">Revenue</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {TOP_CUSTOMERS_BY_REVENUE.map((c) => (
+                  {data.topCustomersByRevenue.map((c) => (
                     <TableRow key={c.name}><TableCell className="font-medium">{c.name}</TableCell><TableCell className="text-right">{formatCurrency(c.value)}</TableCell></TableRow>
                   ))}
                 </TableBody>
@@ -74,10 +71,10 @@ export function ReportsPage() {
 
         <TabsContent value="production" className="mt-4">
           <Card>
-            <CardHeader><CardTitle className="text-base">Monthly Production Output (Units)</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Monthly Production Output (Work Orders Completed)</CardTitle></CardHeader>
             <CardContent className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={PRODUCTION_OUTPUT}>
+                <BarChart data={data.productionOutput}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
@@ -91,16 +88,16 @@ export function ReportsPage() {
 
         <TabsContent value="inventory" className="mt-4">
           <Card>
-            <CardHeader><CardTitle className="text-base">Inventory Value Trend</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Stock Quantity by Category</CardTitle></CardHeader>
             <CardContent className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={INVENTORY_VALUE_TREND}>
+                <BarChart data={data.stockByCategory}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                  <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
-                  <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" tickFormatter={(v) => `${v / 100000}L`} />
-                  <Tooltip content={<ChartTooltip formatter={(v) => formatCurrency(v)} />} />
-                  <Area type="monotone" dataKey="value" name="Value" stroke="var(--chart-2)" fill="var(--chart-2)" fillOpacity={0.15} strokeWidth={2} />
-                </AreaChart>
+                  <XAxis dataKey="category" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
+                  <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--muted)' }} />
+                  <Bar dataKey="quantity" name="Quantity" fill="var(--chart-2)" radius={[6, 6, 0, 0]} />
+                </BarChart>
               </ResponsiveContainer>
             </CardContent>
           </Card>
@@ -111,7 +108,7 @@ export function ReportsPage() {
             <CardHeader><CardTitle className="text-base">Purchase Spend Trend</CardTitle></CardHeader>
             <CardContent className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={PURCHASE_SPEND}>
+                <BarChart data={data.purchaseSpend}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" tickFormatter={(v) => `${v / 100000}L`} />
@@ -128,7 +125,7 @@ export function ReportsPage() {
             <CardHeader><CardTitle className="text-base">Tickets Opened vs Resolved</CardTitle></CardHeader>
             <CardContent className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={SERVICE_TICKET_TREND}>
+                <BarChart data={data.serviceTickets}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
@@ -146,7 +143,7 @@ export function ReportsPage() {
             <CardHeader><CardTitle className="text-base">Cash Inflow vs Outflow</CardTitle></CardHeader>
             <CardContent className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={CASH_FLOW}>
+                <BarChart data={data.cashFlow}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" tickFormatter={(v) => `${v / 100000}L`} />
@@ -161,16 +158,15 @@ export function ReportsPage() {
 
         <TabsContent value="management" className="mt-4">
           <Card>
-            <CardHeader><CardTitle className="text-base">Consolidated Revenue vs Target</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Consolidated Revenue (last 6 months)</CardTitle></CardHeader>
             <CardContent className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={REVENUE_TREND}>
+                <AreaChart data={data.revenueTrend}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" tickFormatter={(v) => `${v / 100000}L`} />
                   <Tooltip content={<ChartTooltip formatter={(v) => formatCurrency(v)} />} />
-                  <Area type="monotone" dataKey="revenue" name="Revenue" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.15} strokeWidth={2} />
-                  <Area type="monotone" dataKey="target" name="Target" stroke="var(--chart-3)" fill="transparent" strokeWidth={2} strokeDasharray="4 4" />
+                  <Area type="monotone" dataKey="value" name="Revenue" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.15} strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             </CardContent>

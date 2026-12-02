@@ -50,6 +50,7 @@ class ExpenseController extends Controller
     {
         $data = $request->validate($this->rules(false));
         $data['code'] = self::nextCode(Expense::class, 'EXP', 900);
+        $data['submitted_by'] = $data['submitted_by'] ?? $request->user()?->id;
 
         return response()->json(Expense::create($data)->load($this->with()), 201);
     }

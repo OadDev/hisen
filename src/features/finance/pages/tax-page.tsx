@@ -1,54 +1,51 @@
 import { PageHeader } from '@/components/shared/page-header'
 import { KpiCard } from '@/components/shared/kpi-card'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { StatusBadge } from '@/components/shared/status-badge'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { PageSkeleton } from '@/components/shared/page-skeleton'
 import { Landmark, ReceiptText, TrendingUp, Percent } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
+import { useInvoices, useExpenses, usePayables } from '@/features/finance/api'
 
-const FILINGS = [
-  { period: 'Aug 2026', type: 'GSTR-1', dueDate: '11 Sep 2026', status: 'pending' },
-  { period: 'Jul 2026', type: 'GSTR-3B', dueDate: '20 Aug 2026', status: 'paid' },
-  { period: 'Jun 2026', type: 'GSTR-1', dueDate: '11 Jul 2026', status: 'paid' },
-  { period: 'Jun 2026', type: 'GSTR-3B', dueDate: '20 Jul 2026', status: 'paid' },
-  { period: 'Q1 FY26-27', type: 'VAT (Export)', dueDate: '30 Jul 2026', status: 'paid' },
-]
+const GST_RATE = 18
+
+/** Extracts the tax portion from a tax-inclusive amount at the standard 18% rate used across the app's quotations. */
+function taxPortion(inclusiveAmount: number) {
+  return inclusiveAmount * (GST_RATE / (100 + GST_RATE))
+}
 
 export function TaxPage() {
+  const { data: invoicesPage, isLoading: invoicesLoading } = useInvoices({ per_page: 500 })
+  const { data: expensesPage, isLoading: expensesLoading } = useExpenses({ per_page: 500 })
+  const { data: payablesPage, isLoading: payablesLoading } = usePayables({ per_page: 500 })
+
+  if (invoicesLoading || expensesLoading || payablesLoading) {
+    return <PageSkeleton />
+  }
+
+  const totalInvoiced = (invoicesPage?.data ?? []).reduce((sum, i) => sum + i.amount, 0)
+  const totalInputCosts = (expensesPage?.data ?? []).reduce((sum, e) => sum + e.amount, 0) + (payablesPage?.data ?? []).reduce((sum, p) => sum + p.amount, 0)
+
+  const outputGst = taxPortion(totalInvoiced)
+  const inputCredit = taxPortion(totalInputCosts)
+  const netPayable = outputGst - inputCredit
+
   return (
     <div>
-      <PageHeader title="GST / VAT" description="Tax liability, input credit, and filing status." />
+      <PageHeader title="GST / VAT" description="Tax liability and input credit, estimated from billed revenue and recorded costs at the standard 18% rate." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-4 mb-4">
-        <KpiCard label="Output GST" value={formatCurrency(1_842_000)} icon={Landmark} accent="chart-1" />
-        <KpiCard label="Input Tax Credit" value={formatCurrency(1_200_000)} icon={ReceiptText} accent="chart-2" />
-        <KpiCard label="Net Payable" value={formatCurrency(642_000)} icon={TrendingUp} accent="chart-4" />
-        <KpiCard label="Effective Rate" value="18%" icon={Percent} accent="chart-3" />
+        <KpiCard label="Output GST" value={formatCurrency(outputGst)} icon={Landmark} accent="chart-1" />
+        <KpiCard label="Input Tax Credit" value={formatCurrency(inputCredit)} icon={ReceiptText} accent="chart-2" />
+        <KpiCard label={netPayable >= 0 ? 'Net Payable' : 'Net Credit'} value={formatCurrency(Math.abs(netPayable))} icon={TrendingUp} accent="chart-4" />
+        <KpiCard label="Standard Rate" value={`${GST_RATE}%`} icon={Percent} accent="chart-3" />
       </div>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Filing History</CardTitle></CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Period</TableHead>
-                <TableHead>Return Type</TableHead>
-                <TableHead>Due Date</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {FILINGS.map((f, i) => (
-                <TableRow key={i}>
-                  <TableCell className="font-medium">{f.period}</TableCell>
-                  <TableCell>{f.type}</TableCell>
-                  <TableCell>{f.dueDate}</TableCell>
-                  <TableCell><StatusBadge status={f.status} /></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <CardHeader><CardTitle className="text-base">How this is calculated</CardTitle></CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          <p>Output GST is the {GST_RATE}% tax portion of {formatCurrency(totalInvoiced)} in total invoiced revenue.</p>
+          <p className="mt-1">Input Tax Credit is the {GST_RATE}% tax portion of {formatCurrency(totalInputCosts)} in recorded expenses and vendor payables.</p>
+          <p className="mt-3">This is an estimate for internal tracking, not a filed return. Actual GSTR-1/GSTR-3B filings are submitted on the government GST portal and aren't tracked in this system.</p>
         </CardContent>
       </Card>
     </div>
