@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureUserHasRole;
+use App\Http\Middleware\PreventApiCaching;
 use App\Http\Middleware\RedirectIfNotInstalled;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->append(RedirectIfNotInstalled::class);
+        $middleware->append(PreventApiCaching::class);
 
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
